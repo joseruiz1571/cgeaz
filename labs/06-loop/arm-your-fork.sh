@@ -60,7 +60,8 @@ if [ -z "$(az role definition list --name "$ROLE" --scope "$MG" --query "[0].nam
       \"Microsoft.Web/sites/config/list/action\",
       \"Microsoft.OperationalInsights/workspaces/sharedKeys/action\",
       \"Microsoft.DocumentDB/databaseAccounts/readonlykeys/action\",
-      \"Microsoft.DocumentDB/databaseAccounts/listKeys/action\"
+      \"Microsoft.DocumentDB/databaseAccounts/listKeys/action\",
+      \"Microsoft.DocumentDB/databaseAccounts/listConnectionStrings/action\"
     ],
     \"NotActions\": [],
     \"AssignableScopes\": [\"$MG\"]
