@@ -1,8 +1,9 @@
 name: drift-detection
 
-# Detector 1 of 2: does reality still match the code? (Detector 2 is the KQL tripwire —
-# who's been touching reality? — scheduled in Log Analytics.)
-# terraform plan -detailed-exitcode: 0 = clean, 2 = drift. Drift opens an issue with the diff.
+# Detector 1 of 2: does reality still match the code?
+# Plan exit code 0 = clean, 2 = drift, anything else = the check itself broke.
+# Both drift and a broken check turn the run red. Only addresses and actions are
+# published, because this repo is public and plan text holds resource IDs.
 
 on:
   schedule:
@@ -10,63 +11,65 @@ on:
   workflow_dispatch: {}
 
 permissions:
-  id-token: write
+  id-token: write   # OIDC: no stored credential
   contents: read
-  issues: write
 
 env:
+  CHECKPOINT_DISABLE: "1"
   ARM_USE_OIDC: "true"
+  ARM_RESOURCE_PROVIDER_REGISTRATIONS: none   # the CI identity cannot register providers
   ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
-  ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
-  ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-  TF_VAR_state_storage_account: ${{ vars.STATE_STORAGE_ACCOUNT }}
-  TF_VAR_owner_email: ${{ vars.OWNER_EMAIL }}
+  # Secrets only so GitHub masks them in public logs. None of these is a credential.
+  ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+  ARM_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+  TF_VAR_state_storage_account: ${{ secrets.STATE_STORAGE_ACCOUNT }}
+  TF_VAR_owner_email: ${{ secrets.OWNER_EMAIL }}
+  TF_VAR_deployer_object_id: ${{ secrets.DEPLOYER_OBJECT_ID }}
 
 jobs:
   drift:
-    # Runs only in forks that have been armed (Lab 6: labs/06-loop/arm-your-fork.sh).
-    # The upstream GRCEngClub/cgeaz repo is deliberately NOT armed: on a public repo,
-    # a pull_request OIDC subject matches PRs from any fork — arming upstream would
-    # hand fork PRs a path toward the course subscription. Your fork, your identity,
-    # your sandbox subscription only.
     if: ${{ vars.AZURE_CLIENT_ID != '' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
         stage: [01-foundation, 03-evidence-store, 04-reporting, 06-enforcement]
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: hashicorp/setup-terraform@v3
-
-      - uses: azure/login@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          client-id: ${{ vars.AZURE_CLIENT_ID }}
-          tenant-id: ${{ vars.AZURE_TENANT_ID }}
-          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          persist-credentials: false
 
-      - name: plan with detailed exit code
-        id: plan
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+
+      - name: terraform init
         working-directory: stages/${{ matrix.stage }}
-        continue-on-error: true
         run: |
-          terraform init -input=false -backend-config=../../labs/03-foundation/backend.hcl
-          terraform plan -input=false -detailed-exitcode -no-color -out=drift.plan \
-            2>&1 | tee plan-output.txt
-          echo "exitcode=${PIPESTATUS[0]}" >> "$GITHUB_OUTPUT"
+          terraform init -input=false -lockfile=readonly \
+            -backend-config="resource_group_name=rg-grc-tfstate" \
+            -backend-config="storage_account_name=$TF_VAR_state_storage_account" \
+            -backend-config="container_name=tfstate"
 
-      - name: open drift issue
-        if: steps.plan.outputs.exitcode == '2'
-        uses: actions/github-script@v7
-        with:
-          script: |
-            const fs = require('fs');
-            const body = fs.readFileSync('stages/${{ matrix.stage }}/plan-output.txt', 'utf8');
-            await github.rest.issues.create({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              title: `Drift detected: stages/${{ matrix.stage }} (${new Date().toISOString().slice(0,10)})`,
-              body: 'Reality no longer matches code. This is a change-management finding that generated itself.\n\n```\n' + body.slice(0, 60000) + '\n```',
-              labels: ['drift'],
-            });
+      - name: detect drift
+        working-directory: stages/${{ matrix.stage }}
+        run: |
+          code=0
+          terraform plan -input=false -lock=false -detailed-exitcode -no-color \
+            -out="$RUNNER_TEMP/drift.plan" > /dev/null || code=$?
+          if [ "$code" -eq 0 ]; then
+            echo "Clean: ${{ matrix.stage }}" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [ "$code" -ne 2 ]; then
+            echo "CHECK BROKEN: ${{ matrix.stage }} did not produce a plan" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          terraform show -json "$RUNNER_TEMP/drift.plan" > "$RUNNER_TEMP/drift.json"
+          {
+            echo "DRIFT: ${{ matrix.stage }}"
+            jq -r '.resource_changes[]? | select(.change.actions != ["no-op"] and .change.actions != ["read"]) | "- \(.address): \(.change.actions | join(", "))"' "$RUNNER_TEMP/drift.json"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          exit 2
