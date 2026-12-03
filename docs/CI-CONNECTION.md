@@ -6,7 +6,7 @@ GitHub signs in to Azure with a short-lived token (OIDC). No password or key is 
 
 | Starter | This fork | Why |
 |---|---|---|
-| Contributor on `mg-grc` | Custom role, read plus four key or settings reads | A check should not be able to change what it checks |
+| Contributor on `mg-grc` | Custom role, read plus six key or settings reads | A check should not be able to change what it checks |
 | Blob Data Contributor on state | Blob Data Reader, plans run with `-lock=false` | CI never writes state |
 | Name-based sign-in subject | Prefix read from GitHub | Newer repos put numeric IDs in the subject |
 | `backend.hcl` | Backend settings passed in from secrets | The file is ignored by Git, so CI never had it |
@@ -28,6 +28,7 @@ and `main` are the only sign-in subjects trusted.
 The role has no write or delete actions. It can list storage keys, because Terraform needs
 them to refresh the Function App storage. On accounts that allow shared keys, such as the
 Function App storage, those keys could be used to change data. The evidence account turns
-shared keys off. State can hold sensitive values, and this identity can read it.
+shared keys off. It can also list Cosmos DB keys and connection strings, because the Terraform provider asks for
+them. The evidence account has key sign-in turned off, so these do not open it. State can hold sensitive values, and this identity can read it.
 
 Rollback: delete the `AZURE_CLIENT_ID` repository variable and both workflows go idle.
