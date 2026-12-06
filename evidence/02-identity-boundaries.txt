@@ -42,7 +42,12 @@ Identity or nothing: there are no keys to steal.
 - CI planner caveat: the custom role grants listKeys on storage and Cosmos accounts
   (planning needs it). Evidence storage and Cosmos refuse keys. The state account
   stgrctfstate26aa2a61 and both Function storage accounts still accept shared keys,
-  so a listed key would allow writes there. Open item: disable shared keys on state.
+  so a listed key would allow writes there.
+  Closed 2026-12-06 ~23:45Z for state: allowSharedKeyAccess=false on
+  stgrctfstate26aa2a61. A key-authenticated container list now returns
+  KeyBasedAuthenticationNotPermitted; Entra (--auth-mode login) still lists all five
+  state files; local plan and CI drift run 47717629315 passed on all four stages.
+  Still open: the two Function storage accounts accept keys.
 
 == Cleanup found during review (2026-12-06)
 
