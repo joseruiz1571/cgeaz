@@ -34,3 +34,13 @@ variable "public_blob_policy_effect" {
     error_message = "public_blob_policy_effect must be Audit, Deny, or Disabled."
   }
 }
+
+variable "mgmt_ports_policy_effect" {
+  description = "Effect for the management-ports-from-internet policy. Audit until a clean compliance cycle earns Deny."
+  type        = string
+  default     = "Audit"
+  validation {
+    condition     = contains(["Audit", "Deny", "Disabled"], var.mgmt_ports_policy_effect)
+    error_message = "mgmt_ports_policy_effect must be Audit, Deny, or Disabled."
+  }
+}
