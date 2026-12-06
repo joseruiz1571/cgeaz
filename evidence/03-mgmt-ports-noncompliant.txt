@@ -1,0 +1,24 @@
+My control detects the seeded exposure: cge-audit-mgmt-ports-internet
+Captured 2026-12-06 ~23:36Z after `az policy state trigger-scan --resource-group rg-fafo-legacy`.
+Evidence basis: TEST (the policy evaluated real resources). Subscription ID replaced with <sub>.
+
+Command:
+  az policy state list --resource-group rg-fafo-legacy \
+    --filter "policyDefinitionName eq 'cge-audit-mgmt-ports-internet'"
+
+Result (assignment cge-grc-baseline at mg-grc-sandbox, reference mgmtportsinternet):
+
+  NonCompliant  2026-12-06T23:25:52Z
+    .../resourcegroups/rg-fafo-legacy/providers/microsoft.network/
+       networksecuritygroups/nsg-fafo-open
+  NonCompliant  2026-12-06T23:25:51Z
+    .../resourcegroups/rg-fafo-legacy/providers/microsoft.network/
+       networksecuritygroups/nsg-fafo-open/securityrules/allow-mgmt-from-internet
+
+The seeded rule allows 22 and 3389 inbound from the "Internet" service tag through
+destinationPortRanges (a list). Both shapes the policy covers fired: the NSG with the
+rule inline, and the rule as its own child resource.
+
+What this does not show: a compliant case. The estate holds no other NSG, so a rule
+that should pass (e.g. 22 from a single admin IP) has not been evaluated yet.
+Effect is Audit: nothing was blocked or changed.
