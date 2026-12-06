@@ -1,0 +1,73 @@
+Identity boundaries as built: live role listings
+Captured 2026-12-06 ~23:40Z from a workstation signed in as the deployer.
+Evidence basis: INSPECTION. These are the grants Azure reports. They are not a test
+that a denied action fails; that kind of proof is 01-worm-delete-denied.txt.
+Subscription IDs replaced with <sub>.
+
+== Control plane (az role assignment list --assignee <principal> --all)
+
+func-grc-collectors-pzu80v (collector, system-assigned)
+  Security Reader               /subscriptions/<sub>
+
+func-grc-reporting-ocjuxx (reporter, system-assigned)
+  Storage Blob Data Contributor /subscriptions/<sub>/resourceGroups/rg-grc-evidence-dev/
+                                providers/Microsoft.Storage/storageAccounts/stgrcevidpzu80v
+
+id-grc-remediation-dev (the one remediation identity, user-assigned)
+  Monitoring Contributor        /providers/Microsoft.Management/managementGroups/mg-grc-sandbox
+  Storage Account Contributor   /providers/Microsoft.Management/managementGroups/mg-grc-sandbox
+
+github-cgeaz-joseruiz1571 (CI, OIDC federated, no stored secret)
+  CGE-AZ CI Planner (custom)    /providers/Microsoft.Management/managementGroups/mg-grc
+  Storage Blob Data Reader      /subscriptions/<sub>/resourceGroups/rg-grc-tfstate
+
+== Data plane: Cosmos SQL role assignments (az cosmosdb sql role assignment list)
+
+  collector  Cosmos DB Built-in Data Contributor   account scope
+  reporter   Cosmos DB Built-in Data Reader        account scope
+  deployer   Cosmos DB Built-in Data Contributor   account scope (seeding frameworks)
+
+Cosmos disableLocalAuth = true; evidence storage allowSharedKeyAccess = false.
+Identity or nothing: there are no keys to steal.
+
+== What the listings show
+
+- Separation of duties holds at the role level. The collector can write facts to
+  Cosmos but has no storage role, so it cannot author a report. The reporter can read
+  Cosmos but not write it, so it cannot change the facts it reports on.
+- The reporter's blob role is scoped to the whole evidence account, not only the
+  `reports` container. Tighter scoping to the container is a known improvement.
+  WORM still stops it from rewriting or deleting a report once written.
+- No workload identity in the governance pipeline holds Owner or Contributor.
+- CI planner caveat: the custom role grants listKeys on storage and Cosmos accounts
+  (planning needs it). Evidence storage and Cosmos refuse keys. The state account
+  stgrctfstate26aa2a61 and both Function storage accounts still accept shared keys,
+  so a listed key would allow writes there. Open item: disable shared keys on state.
+
+== Cleanup found during review (2026-12-06)
+
+An app left over from a lab step, `github-cgeaz-your-github-username`, was federated to
+the README's placeholder repo path and held Contributor at mg-grc plus blob write on
+Terraform state. Nothing used it. Its two role assignments were removed and the app
+deleted on 2026-12-06 ~23:15Z. The real CI app above was unaffected.
+
+== Stored query: workload identities holding broad roles (seed estate finding)
+
+az graph query --management-groups mg-grc -q "
+authorizationresources
+| where type =~ 'microsoft.authorization/roleassignments'
+| extend roleId = tolower(tostring(split(properties.roleDefinitionId, '/')[-1])),
+         principalType = tostring(properties.principalType),
+         scope = tostring(properties.scope)
+| where roleId in ('8e3af657-a8ff-443c-a75c-2fe8c4bcb635',   // Owner
+                   'b24988ac-6180-42a0-ab88-20f7382dd24c')   // Contributor
+  and principalType == 'ServicePrincipal'
+| project role = iff(roleId startswith '8e3a', 'Owner', 'Contributor'),
+          principalId = tostring(properties.principalId), scope"
+
+Result 2026-12-06: 1 row. Contributor on rg-fafo-prod, principal d9963eef-...
+= id-fafo-batch (a seeded misconfiguration, left in place on purpose).
+
+Known limit: Defender has no assessment for this, so the finding does not reach the
+evidence store or the reports. This query is the reproducible record. Not yet shown:
+whether the query also returns grants made at management-group scope.

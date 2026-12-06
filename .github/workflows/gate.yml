@@ -67,6 +67,9 @@ jobs:
           terraform plan -input=false -lock=false -no-color -out="$RUNNER_TEMP/tf.plan" > /dev/null
           terraform show -json "$RUNNER_TEMP/tf.plan" > "$RUNNER_TEMP/plan.json"
 
+      - name: OPA gate rules pass their own tests
+        run: '"$RUNNER_TEMP/conftest" verify -p policy/'
+
       - name: OPA gate
         run: '"$RUNNER_TEMP/conftest" test -p policy/ "$RUNNER_TEMP/plan.json"'
 

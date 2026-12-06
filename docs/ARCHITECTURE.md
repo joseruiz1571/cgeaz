@@ -108,8 +108,24 @@ an OIDC federation, and every identity's roles are a whitelist of its job.
 | **Deployer** (you) | `az login` user | Owner on the subscription; Storage Blob Data Contributor on the evidence account; Cosmos Data Contributor | Apply stages, seed frameworks, prove WORM | Nothing is automated through this identity |
 | **Remediation** `id-grc-remediation-<env>` | User-assigned MI | Monitoring Contributor (sandbox MG); Storage Account Contributor (sandbox MG) *only* when `remediation_mode != audit` | Create diagnostic settings; flip `allowBlobPublicAccess` | Create, delete, or read data from anything |
 | **Collector** `func-grc-collectors-*` | System-assigned MI | Security Reader (subscription); Cosmos Built-in Data Contributor (evidence account) | Read Defender assessments; write evidence | Change posture; write reports |
-| **Reporter** `func-grc-reporting-*` | System-assigned MI | Cosmos Built-in Data Reader; Storage Blob Data Contributor (`reports`) | Read evidence; write immutable reports | Read live platform data; write evidence |
-| **CI** (your fork's gate + drift) | GitHub OIDC federation, fork-scoped | Contributor at `mg-grc`; Storage Blob Data Contributor on the state resource group (hardening to a plan-only custom role is a documented exercise) | `terraform plan`, conftest | Write RBAC; hold a secret — there is none |
+| **Reporter** `func-grc-reporting-*` | System-assigned MI | Cosmos Built-in Data Reader; Storage Blob Data Contributor (evidence **account**, not only `reports`; see below) | Read evidence; write immutable reports | Read live platform data; write evidence |
+| **CI** `github-cgeaz-joseruiz1571` (gate + drift) | GitHub OIDC federation, scoped to this fork | Custom **CGE-AZ CI Planner** at `mg-grc`; Storage Blob Data Reader on `rg-grc-tfstate` | `terraform plan`, conftest | Change resources through ARM; write RBAC; hold a secret (there is none). **Caveat below** |
+
+*As built, checked live on 2026-12-06* (`evidence/02-identity-boundaries.txt`). Two
+places where my deployment differs from the starter's description: CI was hardened
+from Contributor to a plan-only custom role, and the reporter's blob role sits on the
+whole evidence account. WORM keeps that wider scope from rewriting or deleting a
+report; scoping it to the `reports` container is a known improvement. A leftover lab
+app federated to the README's placeholder repo path, holding Contributor at `mg-grc`,
+was found in review and deleted the same day.
+
+**Caveat on the CI role.** Planning some resources needs their keys, so the planner
+role includes `listKeys` on storage and Cosmos accounts. Where an account accepts
+shared keys, a listed key is full data access. Evidence storage and Cosmos refuse
+keys, so they are safe. The Terraform state account and the two Function storage
+accounts still accept them (Azure's default), which means CI could in principle write
+state. Turning off shared keys on the state account (the backend already uses Entra
+auth) closes that; it is not done yet.
 
 The boundaries that matter:
 
@@ -140,10 +156,15 @@ remediation-task approval.
 
 **The pipeline on itself.** The compliance gate (`.github/workflows/gate.yml`) runs
 `terraform plan` per stage on every PR and refuses plans that break the repo's own
-standard (`policy/*.rego`: no public blob, no shared keys, no broad roles). Drift
-detection (`drift.yml`) plans nightly with `-detailed-exitcode` and opens an issue
-when reality has moved away from code; the KQL tripwire in Log Analytics answers the
-other direction — who has been touching reality.
+standard (`policy/*.rego`: no public blob, no shared keys, no broad roles, the last
+matched by role name *and* role ID). The gate rules carry their own tests
+(`conftest verify`), which run before the rules judge any plan. Drift
+detection (`drift.yml`) plans nightly with `-detailed-exitcode`. When reality has moved
+away from code the run fails and its summary lists the drifted addresses only, because
+the repo is public and plan text holds resource IDs. Issues are off on this fork; the
+failed run is the alert. The KQL tripwire in Log Analytics answers the other
+direction, who has been touching reality. As of 2026-12-06 it is a query, not yet an
+alert rule.
 
 ## 5. Where this starter stops and yours begins
 
@@ -154,3 +175,26 @@ what it checks, which identity acts, what its blast radius is, and why you chose
 effect. Good candidates the seeded estate leaves lying around: management ports open
 to the internet, Key Vaults without purge protection, workload identities holding
 Contributor, resources missing an owner tag.
+
+## 6. My control: management ports open to the internet
+
+**What it checks.** `cge-audit-mgmt-ports-internet` flags any NSG rule that allows
+22 or 3389 (or every port) inbound from the internet, whether the rule is written
+inline on the NSG or as its own child resource. I found the case in my own estate:
+`nsg-fafo-open` allows SSH and RDP from `Internet`.
+
+**Where it sits.** It joins the GRC Baseline initiative, so the one assignment at
+`mg-grc-sandbox` carries it to every subscription in the group, now and later.
+
+**Which identity acts.** None. At Audit, Azure Policy's own evaluation marks the rule
+non-compliant; no remediation identity runs and nothing in the estate changes. If it
+ever moves to Deny, the platform refuses the write; still no identity of mine acts.
+
+**Why Audit.** Deny would also block edits to *unrelated* rules on any NSG that already
+holds a matching one, across the whole management group. Audit first shows what would
+break. Moving to Deny is a one-variable reviewed diff (`mgmt_ports_policy_effect`).
+Full blast radius and known limits are in `CONTROLS.md`.
+
+**What it does not prove yet.** The collector reads Defender assessments only, so this
+policy's result lives in Azure Policy compliance and is not yet in the evidence store
+or the reports.
