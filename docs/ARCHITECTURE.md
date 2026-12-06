@@ -122,10 +122,11 @@ was found in review and deleted the same day.
 **Caveat on the CI role.** Planning some resources needs their keys, so the planner
 role includes `listKeys` on storage and Cosmos accounts. Where an account accepts
 shared keys, a listed key is full data access. Evidence storage and Cosmos refuse
-keys, so they are safe. The Terraform state account and the two Function storage
-accounts still accept them (Azure's default), which means CI could in principle write
-state. Turning off shared keys on the state account (the backend already uses Entra
-auth) closes that; it is not done yet.
+keys, so they are safe. The Terraform state account accepted them by default, which
+meant CI could in principle write state. Shared keys were turned off on it on
+2026-12-06. Every backend and cross-stage read already used Entra auth, and a full CI
+drift run passed afterwards. The two Function storage accounts still accept keys; the
+Functions runtime host storage is the remaining place a listed key reaches.
 
 The boundaries that matter:
 
