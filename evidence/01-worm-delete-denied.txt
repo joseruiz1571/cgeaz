@@ -1,0 +1,23 @@
+WORM proof: a delete on the reports container is refused by the immutability policy
+Captured 2026-12-06T22:59:36Z from a workstation signed in as the deployer.
+
+Container: stgrcevidpzu80v / reports (resource group rg-grc-evidence-dev)
+Policy:    time-based retention, immutabilityPeriodSinceCreationInDays = 90,
+           allowProtectedAppendWrites = false, state = Unlocked
+
+Command:
+  az storage blob delete --account-name stgrcevidpzu80v --container-name reports \
+    --name worm-test.txt --auth-mode login
+
+Result:
+  ERROR: This operation is not permitted as the blob is immutable due to a policy.
+  RequestId:97231a6c-501e-0078-54d5-855ff2000000
+  Time:2026-12-06T22:59:36.6928496Z
+  ErrorCode:BlobImmutableDueToPolicy
+
+What this proves: inside the retention window, nobody holding blob data roles can delete
+a report, including the person who deployed the store.
+
+What it does not prove: the policy is Unlocked. An account with management rights can
+shorten or delete an unlocked policy. Locking is irreversible, so it stays a documented
+decision rather than a lab default (see CONTROLS.md known limits).
