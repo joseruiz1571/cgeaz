@@ -124,6 +124,11 @@ Validated lab-run costs: everything except the Defender for Storage trial is fre
 pennies (Cosmos serverless, consumption Functions, one Log Analytics workspace at PerGB2018
 with lab-scale ingestion). Teardown scripts exist in every lab folder; the course-end
 teardown is `terraform destroy` per stage, in reverse order (06 → 04 → 03 → 01).
+Stage 03 holds the evidence (Cosmos account, database, containers, evidence storage
+account, `reports` container), and those resources carry `prevent_destroy = true`, so
+`terraform destroy` in stage 03 stops with an error. For the course-end teardown, set
+those seven `prevent_destroy` lines to `false`, then run `terraform destroy`. The flag is
+read from the code at plan time, so no apply is needed in between. The WORM policy on `reports` must also still be unlocked (labs/04-evidence/README.md).
 
 ## 7. Windows / Git Bash notes
 
