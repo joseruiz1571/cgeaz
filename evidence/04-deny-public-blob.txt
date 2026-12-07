@@ -1,3 +1,38 @@
+Deny proof: creating a storage account with public blob access is refused at deployment
+Captured by the Lab 3 step 4 command at 2026-11-26T14:58:33Z. The capture file carries no
+timestamp; this time is inferred from the policies/deny/action Failed event for stgrcdenytest15306 in the
+Activity Log of rg-grc-sandbox-dev (az monitor activity-log list --resource-group
+rg-grc-sandbox-dev --start-time 2026-11-26T12:00:00Z --end-time 2026-11-27T02:30:00Z,
+filtered on resourceId containing stgrcdenytest, read 2026-12-07). The file was first
+committed at 2026-11-27T02:21Z. Moved here from stages/01-foundation/lab3-deny-evidence.txt
+on 2026-12-07. The text below the line is the original capture, unchanged.
+Evidence basis: TEST (a real deployment was attempted and refused).
+
+Command (labs/03-foundation/README.md, step 4):
+  az storage account create --name stgrcdenytest$RANDOM --resource-group rg-grc-sandbox-dev \
+    --location eastus --sku Standard_LRS --allow-blob-public-access true
+
+What this proves: at the time of capture, the baseline initiative assigned at
+mg-grc-sandbox (policy cge-deny-public-blob, effect Deny) refused a public-blob storage
+account before it existed. The error names the policy, the initiative and the assignment.
+
+What it does not prove: that the policy is still in force today (this is a point-in-time
+capture), or that the safe path succeeded in the same session.
+
+The same command first succeeded. The Activity Log shows the same account name,
+stgrcdenytest15306, created at 2026-11-26T14:15:12Z (storageAccounts/write Succeeded, by the
+signed-in deployer) with allowBlobPublicAccess true in both the request and the response, 43
+minutes before the denied retry. Why that create was not denied was not verified here (that
+enforcement was not yet live is one possibility, not shown). The account was then deleted
+by hand (delete Started 14:20:44Z, Succeeded 14:20:46Z, and a further delete Succeeded at 14:30:45Z
+that this file does not explain). The denied attempt is at 14:58:33Z (policies/deny/action
+Failed, then storageAccounts/write Failed). So the capture proves the deny worked at
+14:58Z, not that a public-blob account could never be created in this environment. The
+name stgrcdenytest15306 appears in both attempts although the command uses $RANDOM; this
+file does not explain why. The Terraform gate in
+08-gate-blocks-plan.txt covers the same rule earlier, at plan time, without touching Azure.
+
+----- original capture, unchanged -----
 ERROR: (RequestDisallowedByPolicy) Resource 'stgrcdenytest15306' was disallowed by policy. Policy identifiers: '[{"policyAssignment":{"name":"CGE-AZ GRC Baseline","id":"/providers/Microsoft.Management/managementGroups/mg-grc-sandbox/providers/Microsoft.Authorization/policyAssignments/cge-grc-baseline"},"policyDefinition":{"name":"Storage accounts must not allow public blob access","id":"/providers/Microsoft.Management/managementGroups/mg-grc-sandbox/providers/Microsoft.Authorization/policyDefinitions/cge-deny-public-blob","version":"1.0.0"},"policySetDefinition":{"name":"CGE-AZ GRC Baseline","id":"/providers/Microsoft.Management/managementGroups/mg-grc-sandbox/providers/Microsoft.Authorization/policySetDefinitions/cge-grc-baseline","version":"1.0.0"}}]'.
 Code: RequestDisallowedByPolicy
 Message: Resource 'stgrcdenytest15306' was disallowed by policy. Policy identifiers: '[{"policyAssignment":{"name":"CGE-AZ GRC Baseline","id":"/providers/Microsoft.Management/managementGroups/mg-grc-sandbox/providers/Microsoft.Authorization/policyAssignments/cge-grc-baseline"},"policyDefinition":{"name":"Storage accounts must not allow public blob access","id":"/providers/Microsoft.Management/managementGroups/mg-grc-sandbox/providers/Microsoft.Authorization/policyDefinitions/cge-deny-public-blob","version":"1.0.0"},"policySetDefinition":{"name":"CGE-AZ GRC Baseline","id":"/providers/Microsoft.Management/managementGroups/mg-grc-sandbox/providers/Microsoft.Authorization/policySetDefinitions/cge-grc-baseline","version":"1.0.0"}}]'.

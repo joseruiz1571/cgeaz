@@ -1,0 +1,132 @@
+Dry-run remediation with a human at the approval gate: the one remediation task on record
+Captured 2026-12-07T09:25Z from a workstation signed in as the deployer.
+Evidence basis: INSPECTION (the Activity Log and the policy service report what happened;
+this file did not trigger anything). Subscription IDs are shown as <sub>, the human's sign-in
+name as <email>, and identities by role. Everything below is copied from command output.
+
+== 1. The setup: an assignment that cannot act by itself
+
+Command:
+  az policy assignment show -n cge-fix-public-blob \
+    --scope /providers/Microsoft.Management/managementGroups/mg-grc-sandbox \
+    --query "{display:displayName,enforcementMode:enforcementMode,identityType:identity.type,created:systemData.createdAt,modified:systemData.lastModifiedAt}"
+
+Result:
+  display:         Remediate public blob access (dry-run)
+  enforcementMode: DoNotEnforce
+  identityType:    UserAssigned
+  created:         2026-11-28T22:00:52Z
+  modified:        2026-11-28T22:00:52Z   (never changed since, so it was in dry-run when the task below ran)
+
+Command:
+  az policy definition show -n cge-fix-public-blob --management-group mg-grc-sandbox --query "policyRule.then"
+
+Result:
+  effect Modify, operation addOrReplace of Microsoft.Storage/storageAccounts/allowBlobPublicAccess
+  with value false, role Storage Account Contributor (17d1049b-9a84-46fb-8f53-869881c3d3ab),
+  conflictEffect audit.
+
+In dry-run the Modify effect is deployed but not enforced: nothing is changed until a person
+creates a remediation task (stages/06-enforcement/main.tf, the escalation ladder comment).
+
+== 2. The remediation task
+
+Command:
+  az policy remediation list        (the whole subscription; one task exists)
+  az policy remediation show -n fix-public-blob-1795944414 -g rg-grc-sandbox-dev
+
+Result (id and email redacted):
+  name:                  fix-public-blob-1795944414
+  resource group:        rg-grc-sandbox-dev
+  policyAssignmentId:    /providers/microsoft.management/managementgroups/mg-grc-sandbox/
+                         providers/microsoft.authorization/policyassignments/cge-fix-public-blob
+  resourceDiscoveryMode: ExistingNonCompliant
+  provisioningState:     Succeeded
+  createdOn:             2026-11-29T09:26:55.547112+00:00
+  lastUpdatedOn:         2026-11-29T09:27:15.119640+00:00
+  deploymentStatus:      totalDeployments 1, successfulDeployments 1, failedDeployments 0
+  filters, failureThreshold, statusMessage: null
+  systemData:            createdByType User, createdBy <email>
+
+Command:
+  az policy remediation deployment list -n fix-public-blob-1795944414 -g rg-grc-sandbox-dev
+
+Result:
+  status Succeeded, resourceLocation eastus, error null
+  remediatedResourceId  /subscriptions/<sub>/resourcegroups/rg-grc-sandbox-dev/providers/
+                        microsoft.storage/storageaccounts/stgrcseed20642
+  createdOn 2026-11-29T09:27:12Z, lastUpdatedOn 2026-11-29T09:27:14Z
+
+What the task did: one storage account, stgrcseed20642, was remediated.
+
+== 3. Who did what, from the Activity Log
+
+Command:
+  az monitor activity-log list --start-time 2026-11-29T09:20:00Z --end-time 2026-11-29T09:35:00Z --max-events 500
+  (8 events in the window; the caller of each is shown by type, never by name)
+
+Result, UTC, columns: time, who, operation, status:
+
+  09:26:55.178  human user (signed-in deployer, <email>)   Microsoft.PolicyInsights/remediations/write                 Started
+  09:26:55.678  human user (signed-in deployer, <email>)   Microsoft.PolicyInsights/remediations/write                 Accepted
+  09:27:13.324  Azure Policy service (first-party app "Microsoft Azure Policy Insights")  Microsoft.Authorization/policies/modify/action  Succeeded
+  09:27:14.350  remediation identity (id-grc-remediation-dev)   Microsoft.Storage/storageAccounts/write              Started
+  09:27:14.413  remediation identity                       Microsoft.Authorization/policies/audit/action               Succeeded
+  09:27:14.694  remediation identity                       Microsoft.Authorization/policies/auditIfNotExists/action    Started
+  09:27:14.694  remediation identity                       Microsoft.Authorization/policies/deployIfNotExists/action   Started
+  09:27:14.710  remediation identity                       Microsoft.Storage/storageAccounts/write                     Succeeded
+
+How the callers were matched: the two remediations/write events carry the signed-in
+account's name as caller (compared to `az account show`, true). The five later events carry
+a caller GUID that equals the principal of the user-assigned identity id-grc-remediation-dev
+(compared to `az identity list`, true); the GUID itself is not copied here. The 09:27:13
+policy action carries a different GUID. `az ad sp show` on it returns the display name
+"Microsoft Azure Policy Insights" (type Application), so it is the Azure Policy service
+itself, not a person and not the remediation identity.
+
+Command (same query, response body of the successful storage write):
+  jq '.[]|select(.operationName.value=="Microsoft.Storage/storageAccounts/write" and .status.value=="Succeeded")|.properties.responseBody|fromjson|.properties.allowBlobPublicAccess'
+
+Result:
+  false
+
+Whole-subscription check for other remediation tasks since 2026-11-20: the only
+Microsoft.PolicyInsights/remediations/write events in the Activity Log are the two above
+(az monitor activity-log list --start-time 2026-11-20T00:00:00Z --end-time
+2026-12-07T09:30:00Z --max-events 5000, filtered on PolicyInsights). The window held 1218
+events when run at 2026-12-07T09:33Z (the count grows as late events arrive; an earlier
+run of the same command returned 1215), and exactly two of them were remediations/write.
+The --end-time is needed: with only --start-time, az applies its default 6 hour offset and
+the window shrinks to 2026-11-20 00:00 to 06:00.
+
+== 4. What is true of the account now
+
+Command:
+  az storage account show -n stgrcseed20642 -g rg-grc-sandbox-dev --query "{allowBlobPublicAccess:allowBlobPublicAccess,tags:tags}"
+Result:
+  {"allowBlobPublicAccess": false, "tags": {"env": "dev", "purpose": "cge-az-labs"}}
+
+Command:
+  az policy state list --resource-group rg-grc-sandbox-dev --filter "policyDefinitionName eq 'cge-fix-public-blob'"
+Result (resource id redacted):
+  one record, stgrcseed20642, complianceState Compliant, timestamp 2026-12-07T07:19:25Z
+
+== What this proves
+
+- The path in the rubric phrase "enforcement in dry-run with a human at the approval gate"
+  ran once, end to end: the assignment sits in dry-run (DoNotEnforce), a human user created
+  the remediation task, and the change itself was written by the single named remediation
+  identity, not by the human. The human and the fixer are different identities in the log.
+- The change was narrow: one storage account, one property, set to false.
+
+== What it does not prove
+
+- The log records that a human created the task. It does not record a review. The human is
+  the signed-in deployer account, so this is one person acting as deployer and approver, not a
+  second approver. The approval gate here is the manual step, not a separate sign-off.
+- The log does not show the property's value before the write, so "it changed from true to
+  false" is read from the policy rule (the rule only matches accounts where the value is not
+  false, and the task found this one as ExistingNonCompliant), not from a before and after.
+- One task on one account. No enforce-mode run exists, by design.
+- The Activity Log keeps 90 days. This entry will age out around 2027-02-27. The log read was the
+  subscription Activity Log directly. Log Analytics AzureActivity was not queried.
