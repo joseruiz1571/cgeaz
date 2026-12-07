@@ -164,8 +164,14 @@ detection (`drift.yml`) plans nightly with `-detailed-exitcode`. When reality ha
 away from code the run fails and its summary lists the drifted addresses only, because
 the repo is public and plan text holds resource IDs. Issues are off on this fork; the
 failed run is the alert. The KQL tripwire in Log Analytics answers the other
-direction, who has been touching reality. As of 2026-12-06 it is a query, not yet an
-alert rule.
+direction, who has been touching reality: `stages/01-foundation/tripwire.tf` turns it
+into two alert rules. One emails the owner when a person or an unexpected identity
+changes anything in the subscription. The other emails if the Activity Log goes quiet
+for two days, so a blind tripwire does not look like a quiet estate. Both exist in
+Azure from the first stage 01 apply that includes the file; before that, the query in
+`labs/02-toolkit/README.md` is run by hand. The rule cannot tell the deployer's own
+`terraform apply` from a change made with the az CLI, and it does not see management
+group scope. `CONTROLS.md` lists what it flags, what it misses, its cost and a drill.
 
 ## 5. Where this starter stops and yours begins
 
