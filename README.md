@@ -150,9 +150,10 @@ Each limit is stated in the file named after it.
 - **Cosmos holds only the latest collection run.** Older report numbers cannot be
   re-derived from the store. [evidence/README.md](evidence/README.md), file 06.
 - **Every finding has severity Unknown.** [evidence/README.md](evidence/README.md), file 06.
-- **The armed compliance-gate has not blocked a real pull request.** Its block record is a
-  local run plus one earlier one-off CI workflow; its two red runs were permission
-  errors. [evidence/08-gate-blocks-plan.txt](evidence/08-gate-blocks-plan.txt)
+- **The gate has blocked one pull request, a test written to fail.** PR #12 planned a
+  public, shared-key storage account; the gate failed it on both storage rules and it was
+  closed unmerged. The gate tests only what `policy/` encodes.
+  [evidence/08-gate-blocks-plan.txt](evidence/08-gate-blocks-plan.txt)
 - **Run history is short.** Three scheduled green drift runs, not a month; none has
   detected drift. [evidence/05-run-history.txt](evidence/05-run-history.txt)
 - **The WORM policy is unlocked,** so a role with management rights can shorten or
@@ -192,8 +193,10 @@ Cost guardrails, including the $10 monthly budget alert from Lab 1, are in secti
 running until the submission is scored, then tear down. The course's own steps are in the
 Teardown section of [labs/06-loop/README.md](labs/06-loop/README.md): `terraform destroy`
 per stage in the order 06, 04, 03, 01, set the Defender Storage plan back to Free, and
-delete the OIDC app registration if the fork was armed. Two things sit outside that
-list: stage 02 (`stages/02-activation`) is not in the course's destroy order, and its
+delete the OIDC app registration if the fork was armed. In this fork the seven evidence
+resources in stage 03 carry `prevent_destroy = true`, so that stage's destroy stops with
+an error until those lines are set to `false` (section 6 of docs/SETUP.md). Two things
+sit outside that list: stage 02 (`stages/02-activation`) is not in the course's destroy order, and its
 Defender plans for StorageAccounts and KeyVaults default to Standard, so destroy it as
 well (its comment in `main.tf` says destroy returns them to Free; not run here); and
 `./seed-estate.sh --teardown` removes the seed estate. What went wrong when the labs were
