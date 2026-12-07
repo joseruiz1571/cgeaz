@@ -54,7 +54,7 @@ grep tflint_darwin_arm64.zip checksums.txt | shasum -a 256 -c -
 |---|---|---|
 | checkov failed | 22 | 0 (4 fixed, 18 skipped with a reason) |
 | checkov parse errors | 2 files | 0 |
-| tflint findings | 9 (stages 03 and 04) | 0 (9 skipped with a reason, 7 of them an open decision, see L1) |
+| tflint findings | 9 (stages 03 and 04) | 0 (2 skipped with a reason, 7 fixed with `prevent_destroy`, see L1) |
 
 Stage 02 has no checkov or tflint findings. Stages 01, 02 and 06 have no tflint findings.
 
@@ -89,7 +89,7 @@ row ID from this table.
 
 | ID | Check and where | Why it is skipped | Source checked |
 |---|---|---|---|
-| L1 | tflint `azurerm_resources_missing_prevent_destroy`: 8 resources in stage 03 (Cosmos account, database, three containers, evidence storage account, `reports` container, collector runtime storage) and 1 in stage 04 (reporting runtime storage) | The documented teardown is `terraform destroy` per stage (docs/SETUP.md, labs/04-evidence/README.md), and the WORM policy is left unlocked so destroy works. `prevent_destroy` would make that command fail. For the two runtime storage accounts the skip holds: they hold Functions scratch only. For the seven evidence resources it is a held skip and an open owner decision, see "Open decisions". `prevent_destroy` changes no live resource (no plan delta, reasoned from Terraform semantics) and affects only the manual course-end teardown, not drift, the gate or the timers. | `docs/SETUP.md` lines 125 to 126; `stages/03-evidence-store/main.tf` WORM comment; tflint-ruleset-azurerm v0.33.0 `docs/rules/azurerm_resources_missing_prevent_destroy.md` (fetched 2026-12-07: the rule flags data-bearing resources and asks for `prevent_destroy = true`) |
+| L1 | tflint `azurerm_resources_missing_prevent_destroy`: 8 resources in stage 03 (Cosmos account, database, three containers, evidence storage account, `reports` container, collector runtime storage) and 1 in stage 04 (reporting runtime storage) | The documented teardown is `terraform destroy` per stage (docs/SETUP.md, labs/04-evidence/README.md), and the WORM policy is left unlocked so destroy works. `prevent_destroy` would make that command fail. For the two runtime storage accounts the skip holds: they hold Functions scratch only. For the seven evidence resources the owner decided yes on 2026-12-07: they carry `prevent_destroy = true`, and docs/SETUP.md has the teardown steps. `prevent_destroy` changes no live resource (no plan delta, reasoned from Terraform semantics) and affects only the manual course-end teardown, not drift, the gate or the timers. | `docs/SETUP.md` lines 125 to 126; `stages/03-evidence-store/main.tf` WORM comment; tflint-ruleset-azurerm v0.33.0 `docs/rules/azurerm_resources_missing_prevent_destroy.md` (fetched 2026-12-07: the rule flags data-bearing resources and asks for `prevent_destroy = true`) |
 | C1 | CKV_AZURE_33 queue logging: evidence storage account, both runtime storage accounts | No queues of ours exist, so there is nothing to log. The inline `queue_properties` block is deprecated in azurerm 4.81 and will be removed in 5.0. A non-deprecated resource, `azurerm_storage_account_queue_properties`, has a `logging` block, and setting queue service properties is a control-plane action that Owner and Contributor hold. But checkov's CKV_AZURE_33 reads only the inline `queue_properties` block, so that resource would add an object to every account and still leave the check failing. | azurerm v4.81.0 `storage_account_resource.go` (deprecation message, read path); `terraform providers schema` (queue_properties resource, `logging` block, not deprecated); Microsoft Learn "Authorize with Microsoft Entra ID" table (Set Queue Service Properties maps to `Microsoft.Storage/storageAccounts/queueServices/read`); checkov source `StorageAccountLoggingQueueServiceEnabled.py` |
 | C2 | CKV_AZURE_59 public network access: evidence storage account, both runtime storage accounts | The Functions run on the Consumption plan. It has no private endpoint and no virtual network integration, so closing public access would cut off the reporting Function and the Functions host. The evidence account has shared keys off, so every call already needs Entra ID. | Microsoft Learn `functions-networking-options.md` (Compare hosting options table); `storage-considerations.md` ("The storage account must be accessible to the function app") |
 | C3 | CKV_AZURE_206 replication: both runtime storage accounts only (the evidence account is fixed, see F4) | LRS is deliberate for lab cost (docs/SETUP.md). The runtime accounts hold Functions scratch only, so a regional loss costs nothing that cannot be rebuilt. | `docs/SETUP.md` line 29; `labs/05-reports/README.md` cost row |
@@ -102,16 +102,9 @@ row ID from this table.
 ## Open decisions
 
 The rule for this lane is that a skip never hides an exposure that is fixable without
-breaking the pipeline. Three skips are held while the owner decides. Nothing here has been
+breaking the pipeline. Two skips are held while the owner decides. Nothing here has been
 decided yet.
 
-- **L1, `prevent_destroy` on the seven evidence resources** (Cosmos account, database,
-  three containers, evidence storage account, `reports` container). It has no plan delta. It
-  breaks only the one-command course-end teardown. If the owner says yes, add
-  `lifecycle { prevent_destroy = true }` to those resources, drop their `tflint-ignore`
-  lines, and add a teardown note to docs/SETUP.md (set the flag to false, apply once, then
-  destroy). Until then, the claim that every skip reason is upheld is not met for these
-  resources. The skip holds on the two runtime storage accounts.
 - **C6, Cosmos IP filter.** `ip_range_filter = ["0.0.0.0"]` passes CKV_AZURE_99 and is an
   in-place update to the live account, but it trades a clean check for broad admission and
   lost laptop and portal access, as C6 says.

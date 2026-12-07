@@ -17,9 +17,6 @@ resource "random_string" "suffix" {
 
 # --- Cosmos DB: the evidence database we OWN. Serverless; pennies at lab scale. ---
 
-# tflint skip, owner decision open: course teardown is terraform destroy per stage, so prevent_destroy is
-# off on every data resource in this stage until the owner chooses (docs/TIER0-TOOLS.md, L1).
-# tflint-ignore: azurerm_resources_missing_prevent_destroy
 resource "azurerm_cosmosdb_account" "evidence" {
   #checkov:skip=CKV_AZURE_99:Needs an IP or VNet filter. Consumption has no VNet path; ip_range_filter 0.0.0.0 would pass but admits every Azure datacenter, and laptop and portal access would need maintained IP rules (docs/TIER0-TOOLS.md, C6)
   #checkov:skip=CKV_AZURE_101:Consumption Functions reach Cosmos over its public endpoint; keys are off, so every call needs Entra ID (docs/TIER0-TOOLS.md, C6)
@@ -54,48 +51,63 @@ resource "azurerm_cosmosdb_account" "evidence" {
   }
 
   tags = local.common_tags
+
+  lifecycle {
+    prevent_destroy = true # evidence is the asset; teardown steps are in docs/SETUP.md
+  }
 }
 
-# tflint-ignore: azurerm_resources_missing_prevent_destroy
 resource "azurerm_cosmosdb_sql_database" "grc" {
   name                = "grc"
   resource_group_name = local.evidence_rg
   account_name        = azurerm_cosmosdb_account.evidence.name
+
+  lifecycle {
+    prevent_destroy = true # evidence is the asset; teardown steps are in docs/SETUP.md
+  }
 }
 
 # assessments: one document per finding per run. Partitioned by subscription+date query pattern.
-# tflint-ignore: azurerm_resources_missing_prevent_destroy
 resource "azurerm_cosmosdb_sql_container" "assessments" {
   name                = "assessments"
   resource_group_name = local.evidence_rg
   account_name        = azurerm_cosmosdb_account.evidence.name
   database_name       = azurerm_cosmosdb_sql_database.grc.name
   partition_key_paths = ["/subscriptionId"]
+
+  lifecycle {
+    prevent_destroy = true # evidence is the asset; teardown steps are in docs/SETUP.md
+  }
 }
 
 # frameworks: CSF 2.0 / 800-53 catalogs as records we own.
-# tflint-ignore: azurerm_resources_missing_prevent_destroy
 resource "azurerm_cosmosdb_sql_container" "frameworks" {
   name                = "frameworks"
   resource_group_name = local.evidence_rg
   account_name        = azurerm_cosmosdb_account.evidence.name
   database_name       = azurerm_cosmosdb_sql_database.grc.name
   partition_key_paths = ["/frameworkId"]
+
+  lifecycle {
+    prevent_destroy = true # evidence is the asset; teardown steps are in docs/SETUP.md
+  }
 }
 
 # mappings: the crosswalk — which assessment satisfies which control in which framework.
-# tflint-ignore: azurerm_resources_missing_prevent_destroy
 resource "azurerm_cosmosdb_sql_container" "mappings" {
   name                = "mappings"
   resource_group_name = local.evidence_rg
   account_name        = azurerm_cosmosdb_account.evidence.name
   database_name       = azurerm_cosmosdb_sql_database.grc.name
   partition_key_paths = ["/frameworkId"]
+
+  lifecycle {
+    prevent_destroy = true # evidence is the asset; teardown steps are in docs/SETUP.md
+  }
 }
 
 # --- Evidence artifact storage: WORM reports container, zero shared keys. ---
 
-# tflint-ignore: azurerm_resources_missing_prevent_destroy
 resource "azurerm_storage_account" "evidence" {
   #checkov:skip=CKV_AZURE_33:No queues are used here. The inline queue_properties block is deprecated in azurerm 4.81; its replacement resource would add an object and checkov reads only the inline block (docs/TIER0-TOOLS.md, C1)
   #checkov:skip=CKV_AZURE_59:The reporting Function (Consumption) writes here over the public endpoint; shared keys are off, so every call needs Entra ID (docs/TIER0-TOOLS.md, C2)
@@ -115,12 +127,19 @@ resource "azurerm_storage_account" "evidence" {
   }
 
   tags = local.common_tags
+
+  lifecycle {
+    prevent_destroy = true # evidence is the asset; teardown steps are in docs/SETUP.md
+  }
 }
 
-# tflint-ignore: azurerm_resources_missing_prevent_destroy
 resource "azurerm_storage_container" "reports" {
   name               = "reports"
   storage_account_id = azurerm_storage_account.evidence.id
+
+  lifecycle {
+    prevent_destroy = true # evidence is the asset; teardown steps are in docs/SETUP.md
+  }
 }
 
 # WORM: write once, read many. Not access control — a platform guarantee.
