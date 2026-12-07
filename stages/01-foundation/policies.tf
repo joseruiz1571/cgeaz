@@ -18,8 +18,10 @@ resource "azurerm_policy_definition" "require_env_tag" {
     }
   })
 
+  # "if" is quoted in every policy rule below so checkov's HCL parser can read this file
+  # (bare if fails to parse). Terraform encodes the same JSON either way.
   policy_rule = jsonencode({
-    if = {
+    "if" = {
       allOf = [
         { field = "type", equals = "Microsoft.Resources/subscriptions/resourceGroups" },
         { field = "tags['env']", exists = "false" }
@@ -47,7 +49,7 @@ resource "azurerm_policy_definition" "deny_public_blob" {
   })
 
   policy_rule = jsonencode({
-    if = {
+    "if" = {
       allOf = [
         { field = "type", equals = "Microsoft.Storage/storageAccounts" },
         { field = "Microsoft.Storage/storageAccounts/allowBlobPublicAccess", equals = "true" }
@@ -75,7 +77,7 @@ resource "azurerm_policy_definition" "storage_diagnostics" {
   })
 
   policy_rule = jsonencode({
-    if = {
+    "if" = {
       field  = "type"
       equals = "Microsoft.Storage/storageAccounts"
     }
@@ -165,7 +167,7 @@ resource "azurerm_policy_definition" "mgmt_ports_internet" {
   })
 
   policy_rule = jsonencode({
-    if = {
+    "if" = {
       anyOf = [
         # Rule defined as its own child resource
         {

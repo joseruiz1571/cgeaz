@@ -26,9 +26,9 @@ pay-as-you-go — and that is fine, because the pipeline is deliberately cheap:
   enablement — you still get it. Consider a fresh subscription in your existing
   tenant for a clean sandbox.
 - Everything else is serverless or consumption tier: Cosmos DB serverless,
-  Y1 Functions (the free monthly grant usually covers the course), LRS storage,
-  and a small Log Analytics ingest. Torn down on schedule, the whole course
-  typically lands under a few dollars.
+  Y1 Functions (the free monthly grant usually covers the course), LRS runtime
+  storage, a GRS evidence account (kilobytes), and a small Log Analytics ingest.
+  Torn down on schedule, the whole course typically lands under a few dollars.
 - The budget alert in Lab 1 is not optional for you — it's your only spending
   protection, since pay-as-you-go has no free-account safety net.
 - Run history for the capstone: keep the timers alive until you submit, tear

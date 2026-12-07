@@ -1,0 +1,217 @@
+Run history: report blobs, collection runs, drift and gate workflow runs
+Captured 2026-12-07T09:21Z from a workstation signed in as the deployer, with the gh CLI
+read-only against joseruiz1571/cgeaz (always -R; without it gh reads the upstream repo).
+Evidence basis: INSPECTION. These are listings the services report. Nothing here is a test.
+Subscription IDs are not shown. Everything below is copied from command output, except
+the plain-words notes under "Gaps and early runs".
+
+== 1. Report blobs (what the reporting identity wrote, and when)
+
+Command:
+  az storage blob list --account-name stgrcevidpzu80v --container-name reports \
+    --auth-mode login --query "sort_by([].{t:properties.creationTime,n:name,b:properties.contentLength},&t)"
+
+Result, 26 blobs, columns: creation time (UTC), blob name, bytes:
+
+  2026-11-27T01:12:53+00:00  worm-test.txt                      5
+  2026-11-27T01:57:31+00:00  poam/2026/11/poam-2026-11-27.json  14927
+  2026-11-27T01:57:31+00:00  poam/2026/11/poam-2026-11-27.xlsx  7023
+  2026-11-27T01:57:32+00:00  sar/2026/11/sar-2026-11-27.md      9775
+  2026-11-28T06:00:02+00:00  poam/2026/11/poam-2026-11-28.json  25315
+  2026-11-28T06:00:02+00:00  poam/2026/11/poam-2026-11-28.xlsx  8009
+  2026-11-29T06:00:02+00:00  poam/2026/11/poam-2026-11-29.json  25315
+  2026-11-29T06:00:02+00:00  poam/2026/11/poam-2026-11-29.xlsx  8008
+  2026-11-30T06:00:01+00:00  poam/2026/11/poam-2026-11-30.json  25315
+  2026-11-30T06:00:01+00:00  poam/2026/11/poam-2026-11-30.xlsx  8008
+  2026-11-30T07:00:02+00:00  sar/2026/11/sar-2026-11-30.md      16824
+  2026-12-01T06:00:02+00:00  poam/2026/12/poam-2026-12-01.json  25315
+  2026-12-01T06:00:02+00:00  poam/2026/12/poam-2026-12-01.xlsx  8006
+  2026-12-02T06:00:02+00:00  poam/2026/12/poam-2026-12-02.json  25315
+  2026-12-02T06:00:02+00:00  poam/2026/12/poam-2026-12-02.xlsx  8008
+  2026-12-03T06:00:02+00:00  poam/2026/12/poam-2026-12-03.json  25315
+  2026-12-03T06:00:02+00:00  poam/2026/12/poam-2026-12-03.xlsx  8005
+  2026-12-04T06:00:02+00:00  poam/2026/12/poam-2026-12-04.json  36388
+  2026-12-04T06:00:02+00:00  poam/2026/12/poam-2026-12-04.xlsx  9173
+  2026-12-05T06:00:02+00:00  poam/2026/12/poam-2026-12-05.json  36388
+  2026-12-05T06:00:02+00:00  poam/2026/12/poam-2026-12-05.xlsx  9171
+  2026-12-06T06:00:02+00:00  poam/2026/12/poam-2026-12-06.json  36388
+  2026-12-06T06:00:02+00:00  poam/2026/12/poam-2026-12-06.xlsx  9170
+  2026-12-07T06:00:02+00:00  poam/2026/12/poam-2026-12-07.json  36388
+  2026-12-07T06:00:02+00:00  poam/2026/12/poam-2026-12-07.xlsx  9171
+  2026-12-07T07:00:02+00:00  sar/2026/12/sar-2026-12-07.md      24240
+
+Counts from that list: 11 POA&M json files and 11 xlsx files (2026-11-27 to 2026-12-07,
+one pair per day, no day missing), 3 SAR files (2026-11-27, 2026-11-30, 2026-12-07), and
+worm-test.txt, the blob used in 01-worm-delete-denied.txt.
+
+Timer or hand? The timers in functions/reports/function_app.py are POA&M 06:00 UTC daily
+and SAR 07:00 UTC Mondays. Every POA&M from 2026-11-28 on was created at 06:00:01 or
+06:00:02 and the 2026-11-30 and 2026-12-07 SARs at 07:00:02, which is the
+timer. The 2026-11-27 files (01:57:31) were made by hand: they are before the first 06:00
+timer and the 11-27 SAR is a Friday. The listing alone cannot show who triggered them;
+that reading is from the times.
+
+== 2. Collection runs over time
+
+2a. What Cosmos holds today.
+
+Command (stored in evidence/queries/reproduce-sar.ts, query Q1):
+  SELECT c.runId, c.collectedAt, COUNT(1) AS docs FROM c GROUP BY c.runId, c.collectedAt
+
+Result against database grc, container assessments, captured 2026-12-07T09:22Z:
+  [{"runId":"e605491a-7630-4076-80a3-4f0abcdf5d93","collectedAt":"2026-12-07T05:00:00.370670+00:00","docs":144}]
+
+Cosmos holds ONE run, 144 documents. It does not hold the history. The collector writes
+one document per assessment and resource under a deterministic id, and upserts it
+(functions/collect_assessments/function_app.py lines 61 to 68), so each night's run
+overwrites the last night's documents and stamps them with the new runId. The history
+survives only inside the reports, which carry the pinned runId and collectedAt.
+
+2b. Distinct runs, read from the 11 POA&M json files in the store.
+
+Command:
+  az storage blob download-batch --account-name stgrcevidpzu80v -s reports -d <dir> \
+    --pattern "poam/*/*/*.json" --auth-mode login
+  for f in <dir>/poam/*/*/*.json; do jq -r '[.collectedAt,.runId,(.items|length)]|@tsv' $f; done
+
+Result, columns: collectedAt (UTC), runId, open items in that run's POA&M:
+
+  2026-11-27T01:03:00.433433+00:00  12b1dd8d-53ea-46d4-ae52-b7b8d091d820  33
+  2026-11-28T05:00:00.314235+00:00  022ca42f-814d-499c-8009-cb8c9a6070fa  54
+  2026-11-29T05:00:00.573505+00:00  249d1e4d-e079-4667-8854-a6bd1848c06e  54
+  2026-11-30T05:00:00.496125+00:00  9f0e3fbc-61fa-4c73-bd56-bc23f7598b76  54
+  2026-12-01T05:00:00.565463+00:00  c12cdcb9-2140-43a3-9538-a151e028478c  54
+  2026-12-02T05:00:00.754600+00:00  5ff091b6-26af-4631-97e0-32b7c195cc89  54
+  2026-12-03T05:00:00.464826+00:00  ddd31284-1fb4-4a28-8934-e26d226acad8  54
+  2026-12-04T05:00:00.529977+00:00  b08dc845-d5a4-4b5d-8d39-25c2d4f4f7a5  77
+  2026-12-05T05:00:00.505385+00:00  1d687661-dc4d-4b4a-ad3b-790317e477c4  77
+  2026-12-06T05:00:00.615671+00:00  beef10ce-fccb-443a-b3ed-cc44325d3687  77
+  2026-12-07T05:00:00.370670+00:00  e605491a-7630-4076-80a3-4f0abcdf5d93  77
+
+11 distinct runs, 11 distinct runIds. Every run from 2026-11-28 is stamped 05:00:00 and a
+fraction, which is the collector timer. The 2026-11-27 run is stamped 01:03:00, before
+that timer's first night, so it was a manual run. The 2026-12-07 row matches the single
+run Cosmos holds today.
+
+Why the open count steps up. Counting the same json files by resource group:
+
+Command:
+  jq -r '.items[]|(.resourceId|ascii_downcase|capture("resourcegroups/(?<rg>[^/]+)")? // {rg:"(subscription scope)"})|.rg' <file> | sort | uniq -c
+
+  poam-2026-11-27:
+      25 (subscription scope)
+       5 rg-grc-sandbox-dev
+       3 rg-grc-tfstate
+  poam-2026-11-28:
+      25 (subscription scope)
+      21 rg-grc-evidence-dev
+       5 rg-grc-sandbox-dev
+       3 rg-grc-tfstate
+  poam-2026-12-03:
+      25 (subscription scope)
+      21 rg-grc-evidence-dev
+       5 rg-grc-sandbox-dev
+       3 rg-grc-tfstate
+  poam-2026-12-04:
+      25 (subscription scope)
+      21 rg-grc-evidence-dev
+      19 rg-fafo-prod
+       5 rg-grc-sandbox-dev
+       4 rg-fafo-legacy
+       3 rg-grc-tfstate
+
+  11-27 to 11-28: +21, all in rg-grc-evidence-dev (the evidence stack's own resources).
+  12-03 to 12-04: +23, in rg-fafo-prod (19) and rg-fafo-legacy (4).
+  The first successful write in rg-fafo-prod in the Activity Log is 2026-12-03T13:55Z, so
+  the seeded estate first appears in the 12-04 05:00Z run, its first collection after
+  the seed. Command: az monitor activity-log list --resource-group rg-fafo-prod
+  --start-time 2026-11-27T00:00:00Z --end-time 2026-12-07T09:00:00Z --max-events 2000
+  (97 events in the window), filtered to Succeeded write operations, first and last:
+  2026-12-03T13:55:37Z and 2026-12-03T22:11:38Z, 23 events. The --end-time matters: with
+  only --start-time, az applies its default 6 hour offset and the same command returns 0
+  events, because the window becomes 2026-11-27 00:00 to 06:00.
+
+== 3. Drift and gate workflow runs on the fork
+
+Command:
+  gh run list -R joseruiz1571/cgeaz --limit 100 --json databaseId,event,conclusion,createdAt,headBranch,workflowName
+  (22 runs in total; link form is https://github.com/joseruiz1571/cgeaz/actions/runs/<id>)
+
+Result, columns: created (UTC), run id, workflow, event, branch, conclusion:
+
+  2026-11-29T06:39:23Z  46234456549  compliance-gate   pull_request       lab6/policy-gate-proof      skipped
+  2026-11-29T06:39:23Z  46234456629  Lab 6 plan proof  pull_request       lab6/policy-gate-proof      failure
+  2026-11-29T16:41:58Z  46285468294  drift-detection   schedule           main                        skipped
+  2026-11-30T20:46:30Z  46509682327  drift-detection   schedule           main                        skipped
+  2026-12-02T05:22:14Z  46816608035  drift-detection   schedule           main                        skipped
+  2026-12-03T06:27:28Z  47050165197  compliance-gate   pull_request       lab6/arm-fork-safely        skipped
+  2026-12-03T06:52:05Z  47053335711  drift-detection   workflow_dispatch  main                        failure
+  2026-12-03T06:54:44Z  47053675147  drift-detection   workflow_dispatch  main                        failure
+  2026-12-03T06:56:00Z  47053840837  compliance-gate   pull_request       lab6/linux-provider-hashes  failure
+  2026-12-03T07:24:22Z  47057654966  compliance-gate   pull_request       lab6/linux-provider-hashes  failure
+  2026-12-03T09:47:35Z  47079548054  drift-detection   schedule           main                        failure
+  2026-12-03T13:47:33Z  47119438913  compliance-gate   pull_request       lab6/linux-provider-hashes  success
+  2026-12-03T13:53:19Z  47120478718  drift-detection   workflow_dispatch  main                        success
+  2026-12-04T16:37:57Z  47378126110  drift-detection   schedule           main                        success
+  2026-12-05T16:47:21Z  47544035374  drift-detection   schedule           main                        success
+  2026-12-06T16:46:52Z  47675110337  drift-detection   schedule           main                        success
+  2026-12-06T23:09:32Z  47714479305  compliance-gate   pull_request       control/open-mgmt-ports     success
+  2026-12-06T23:22:49Z  47715862811  compliance-gate   pull_request       fix/policy-reference-order  success
+  2026-12-06T23:28:21Z  47716399489  compliance-gate   pull_request       identity/evidence-and-gate  success
+  2026-12-06T23:37:07Z  47717286426  compliance-gate   pull_request       identity/evidence-and-gate  success
+  2026-12-06T23:40:40Z  47717629315  drift-detection   workflow_dispatch  main                        success
+  2026-12-06T23:42:13Z  47717783776  compliance-gate   pull_request       docs/state-shared-keys-off  success
+
+Tally from that list:
+  drift-detection: 11 runs. 5 success, 3 failure, 3 skipped.
+  compliance-gate: 10 runs. 6 success, 2 failure, 2 skipped.
+  Lab 6 plan proof: 1 run, failure (see 08-gate-blocks-plan.txt).
+  Scheduled drift runs: 7 (2026-11-29, 11-30, 12-02, 12-03, 12-04, 12-05, 12-06).
+  Scheduled drift runs that succeeded: 3 (2026-12-04, 12-05, 12-06).
+
+== Gaps and early runs (plain words)
+
+- Before 2026-12-03 the drift job was skipped, not run. The job only runs when the fork
+  has the repository variable AZURE_CLIENT_ID set (drift.yml, "if: vars.AZURE_CLIENT_ID").
+  The skipped scheduled runs on 11-29, 11-30 and 12-02 are the fork before the read-only
+  GitHub connection was merged (PR #2, 2026-12-03T06:51Z). They show the timer firing,
+  not a drift check running. Run 46285468294 is one example: job drift, skipped.
+- The first armed runs failed, for two reasons, both fixed in the open.
+  Run 47053335711 (manual, 12-03 06:52Z): all four stages failed at terraform init with
+  "Failed to get existing workspaces: listing blobs ... 403", the CI identity not yet
+  allowed to read the state account. Run 47053675147 (manual, 06:54Z) and run 47079548054
+  (the 09:47Z scheduled run): all four stages failed with "Required plugins are not
+  installed" after "Provider lock file not updated", because the lock file lacked the
+  Linux provider hashes. PR #3 added them (commit message "add Linux provider hashes so
+  GitHub runners can plan"). Run 47120478718 (manual, 12-03 13:53Z) was the first green
+  drift run. The reasons are read from the error text in each run's log. Not checked:
+  which Azure role change fixed the 403.
+- The scheduled drift job is not on time. The cron line is 08:00 UTC. The seven scheduled
+  runs were created at 16:41, 20:46, 05:22, 09:47, 16:37, 16:47 and 16:46 UTC. Not checked:
+  why GitHub started them that late or that early; only the observed times are
+  recorded here.
+- There is no scheduled drift run on 2026-11-28 or 2026-12-01, and none yet for 2026-12-07
+  at the time of capture (09:21Z; the last three scheduled runs started around 16:40Z).
+  No run exists for those dates. The cause was not checked.
+- The first accumulated green history is short: three scheduled green runs (12-04 to 12-06)
+  plus manual green runs on 12-03 and 12-06. The nightly drift job will add one a day.
+- The report history is the longer record: 11 daily collection runs and 11 daily POA&Ms
+  with no missing day since 2026-11-28 (2026-11-27 was a hand run).
+
+== What this proves
+
+- The evidence pipeline has run on its timers every day from 2026-11-28 through 2026-12-07:
+  one collection, one POA&M pair, and on Mondays a SAR, each with its own runId.
+- Report blobs are written once and listed with creation times (they sit in a WORM container,
+  see 01-worm-delete-denied.txt).
+- The drift and gate workflows exist, ran on the fork, and failed and were fixed in the open.
+
+== What it does not prove
+
+- Cosmos does not keep run history. Only the latest run can be re-queried. Older report
+  numbers can be read from the report files themselves but not re-derived from Cosmos
+  (details in 06-sar-number-reproduced.txt).
+- Three green scheduled drift runs is a short record. It is not a month.
+- No scheduled drift run has detected drift. Detection in both directions is covered
+  where it was tested, not by this file.
+- The listing does not say who created the 2026-11-27 files; the manual reading is from times.

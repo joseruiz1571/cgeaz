@@ -1,0 +1,112 @@
+The gate against a non-compliant plan: PR #1 on the fork, and a local run of the same rules
+Captured 2026-12-07T09:25Z. Part A is read from the fork with the gh CLI (read-only, always
+-R joseruiz1571/cgeaz). Part B was run on a workstation with Terraform v1.17.3 and
+Conftest 0.71.1; CI pins Conftest 0.62.0.
+Evidence basis: Part A INSPECTION of a CI record. Part B TEST, local only.
+Subscription IDs are not shown. One note on text: the policy message in policy/storage.rego
+contains an em dash, shown below as " - ". Nothing else in the output is altered.
+
+== Part A. What the fork's CI record shows
+
+PR #1, "Lab 6: demonstrate the storage policy gate on Terraform plans"
+  https://github.com/joseruiz1571/cgeaz/pull/1
+  branch lab6/policy-gate-proof, opened 2026-11-29T06:39:18Z, state CLOSED 2026-11-30T06:05:27Z,
+  never merged.
+Command:
+  gh pr view 1 -R joseruiz1571/cgeaz --json statusCheckRollup
+Result, the two checks on that PR:
+  workflow "Lab 6 plan proof"  job lab6-plan-proof   FAILURE
+  workflow "compliance-gate"   job gate              SKIPPED
+
+Which workflow failed: the one-off "Lab 6 plan proof"
+  https://github.com/joseruiz1571/cgeaz/actions/runs/46234456629   (commit 2f1ea0e, 2026-11-29T06:39Z)
+  Its steps: set up, checkout, setup-terraform, install Conftest 0.62.0, plan a fixture with a
+  mock Azure provider, "Accept the compliant storage plan" success, "Reject the noncompliant
+  storage plan" FAILURE. It was built to go red on purpose: the red step is conftest rejecting
+  the bad plan.
+Command: gh run view 46234456629 -R joseruiz1571/cgeaz --log   (lines with FAIL or "tests,")
+Result:
+  compliant plan:     4 tests, 4 passed, 0 warnings, 0 failures, 0 exceptions
+  noncompliant plan:  FAIL ... azurerm_storage_account.lab6_gate_probe[0]: shared key access must be disabled (identity or nothing) - func runtime storage is the documented exception
+                      FAIL ... azurerm_storage_account.lab6_gate_probe[0]: storage accounts must not allow public blob access
+                      4 tests, 2 passed, 0 warnings, 2 failures, 0 exceptions
+  Both runs used the repo's policy/ directory. The workflow file exists only on that branch.
+
+The armed compliance-gate on that PR: run 46234456549
+  https://github.com/joseruiz1571/cgeaz/actions/runs/46234456549   job gate, SKIPPED.
+  It was skipped because the fork was not armed then (gate.yml plans only when the repository
+  variable AZURE_CLIENT_ID is set and the branch is inside the repo).
+
+Every compliance-gate run on the fork (10, from 05-run-history.txt):
+  skipped:  46234456549 (PR #1), 47050165197 (PR #2, before arming)
+  failure:  47053840837, 47057654966 (both PR #3, 2026-12-03). In each, the job
+            "plan (03-evidence-store)" failed in the Cosmos provider calls (the first an
+            AuthorizationFailed 403 on "listing keys", the second "listing connection strings"
+            error), then the "gate" job failed because a plan job had failed. The fix commits on
+            that branch let the planner list keys and read connection strings. Not policy rejections.
+  success:  47119438913 (PR #3, 12-03), 47714479305 (PR #4), 47715862811 (PR #5),
+            47716399489 and 47717286426 (PR #6), 47717783776 (PR #7)
+
+Plainly: the armed compliance-gate has not blocked a real pull request on a policy violation.
+Its two red runs were infrastructure permission errors. The only CI run in which the policy
+rules rejected a plan is the one-off Lab 6 workflow above, which is not the armed gate.
+
+== Part B. A local run of the same rules
+
+A throwaway Terraform root module, kept in a scratch directory outside the repo, never
+applied, with no backend and no Azure sign-in. A mock azurerm provider supplies the plan
+(the same technique as the Lab 6 workflow). The resource in the non-compliant variant:
+
+  resource "azurerm_storage_account" "gate_probe" {
+    name                            = "stgateprobe0001"
+    resource_group_name             = "rg-gate-probe"
+    location                        = "eastus"
+    account_tier                    = "Standard"
+    account_replication_type        = "LRS"
+    allow_nested_items_to_be_public = true
+    shared_access_key_enabled       = true
+  }
+
+The compliant variant is identical except both flags are false. The plan was run with
+`terraform test -verbose -json` (a test file containing `mock_provider "azurerm" {}` and one
+run block with command = plan), and the test_plan event for the run was saved as plan.json.
+Both plan.json files show one resource change, azurerm_storage_account.gate_probe, action
+["create"], with the flag values above.
+
+Command (non-compliant):
+  conftest test -p policy/ noncompliant/plan.json
+Result:
+  FAIL - noncompliant/plan.json - main - azurerm_storage_account.gate_probe: shared key access must be disabled (identity or nothing) - func runtime storage is the documented exception
+  FAIL - noncompliant/plan.json - main - azurerm_storage_account.gate_probe: storage accounts must not allow public blob access
+  
+  4 tests, 2 passed, 0 warnings, 2 failures, 0 exceptions
+  exit=1
+
+Command (compliant):
+  conftest test -p policy/ compliant/plan.json
+Result:
+  
+  4 tests, 4 passed, 0 warnings, 0 failures, 0 exceptions
+  exit=0
+
+Command: conftest verify -p policy/
+Result:  6 tests, 6 passed, 0 warnings, 0 failures, 0 exceptions, 0 skipped
+
+== What this proves
+
+- The repo's own policy/ rules reject a plan that creates a storage account with public blob
+  access or shared keys (exit 1, two named failures) and accept the same account with both
+  switched off (exit 0). The same rules rejected a plan in CI once, in the Lab 6 run.
+- Closed PR #1 is the record the rubric names ("a closed test PR counts"), with the exact
+  workflow that failed and why it failed.
+
+== What it does not prove
+
+- This is a local run of the same rules, not a CI block. No pull request has been stopped
+  by the armed compliance-gate on a policy violation.
+- The mock plan is not a plan against the real subscription. It shows the rules, not the
+  real state, and it never touched Azure.
+- Conftest here is 0.71.1 and CI uses 0.62.0. The rules are the same files; the version was
+  not matched.
+- PR #1's red check is from a one-off workflow that exists only on that branch. The
+  compliance-gate check on the same PR was skipped.
