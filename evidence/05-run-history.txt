@@ -208,9 +208,10 @@ Tally from that list:
 
 == What it does not prove
 
-- Cosmos does not keep run history. Only the latest run can be re-queried. Older report
-  numbers can be read from the report files themselves but not re-derived from Cosmos
-  (details in 06-sar-number-reproduced.txt).
+- At capture Cosmos did not keep run history. Only the latest run could be re-queried.
+  Since the collector fix deployed on 2026-12-08, each run is kept beside earlier ones
+  (follow-up in 06-sar-number-reproduced.txt). Runs collected before 2026-12-07 are gone;
+  their numbers can be read from the report files but not re-derived from Cosmos.
 - Three green scheduled drift runs is a short record. It is not a month.
 - No scheduled drift run has detected drift. Detection in both directions is covered
   where it was tested, not by this file.

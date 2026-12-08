@@ -98,3 +98,59 @@ So the count does depend on the runId and is not a constant.
 3. The counts are of Defender for Cloud assessments in status Unhealthy. They are not a
    count of every control failure. The custom control in 03-mgmt-ports-noncompliant.txt does not feed
    this store.
+
+== Follow-up, 2026-12-08: the older run survived a later collection
+
+Captured 2026-12-08T00:58Z from the same workstation. Evidence basis: TEST.
+
+What changed. PR #13 (merged 2026-12-08T00:53Z, commit ded02ac) changed the collector's
+document id from a hash of assessment and resource to a hash of runId, assessment and
+resource, and asks Defender for severity ($expand=metadata). Both Function apps were
+redeployed from main at ded02ac. The collector deploy ended 2026-12-08T00:56:19Z and the
+reports deploy ended 2026-12-08T00:57:04Z.
+
+State before the deploy, captured 2026-12-08T00:55Z with the stored query and no runId:
+  Q1 runs in store: [{"runId":"e605491a-7630-4076-80a3-4f0abcdf5d93","collectedAt":"2026-12-07T05:00:00.370670+00:00","docs":144}]
+  Q3 open findings: [77]
+  Q6 documents with a severity value: [0]
+
+Test. One collection was run by hand on the redeployed collector (collect_now). It answered:
+  run b045e742-bc98-4765-a8c3-758f6fd24cea: 144 documents at 2026-12-08T00:57:20.970857+00:00
+
+Then the same stored query as in section 3, against the OLDER run and the same SAR file,
+downloaded again from the reports container:
+  bun evidence/queries/reproduce-sar.ts e605491a-7630-4076-80a3-4f0abcdf5d93 sar-2026-12-07.md
+
+Result:
+  Q1 runs in store: [{"runId":"e605491a-7630-4076-80a3-4f0abcdf5d93","collectedAt":"2026-12-07T05:00:00.370670+00:00","docs":144},{"runId":"b045e742-bc98-4765-a8c3-758f6fd24cea","collectedAt":"2026-12-08T00:57:20.970857+00:00","docs":144}]
+  Q2 latest run: {"runId":"b045e742-bc98-4765-a8c3-758f6fd24cea","collectedAt":"2026-12-08T00:57:20.970857+00:00"} | using runId e605491a-7630-4076-80a3-4f0abcdf5d93
+  Q3 open findings: [77]
+  Q4 by severity: [{"severity":"Unknown","n":77}]
+  Q6 documents with a severity value: [0]
+  SAR pinned run: e605491a-7630-4076-80a3-4f0abcdf5d93 | matches runId used: true
+  SAR findings: 77 | store findings: 77
+  pair-by-pair identical: true
+
+The same query with no runId, so against the new run:
+  Q3 open findings: [77]
+  Q4 by severity: [{"severity":"High","n":12},{"severity":"Low","n":30},{"severity":"Medium","n":35}]
+  Q6 documents with a severity value: [144]
+
+What the follow-up proves
+- Limit 1 above no longer holds for runs collected from 2026-12-07T05:00Z on. A later
+  collection ran, and the 2026-12-07 SAR still reproduces from the store pair by pair. The
+  store held two runs of 144 documents each.
+- Limit 2 above no longer holds for runs collected after the deploy. All 144 documents in
+  the new run carry a severity, and the 77 open findings split into High 12, Medium 35
+  and Low 30.
+
+What it does not prove
+- The runs behind the 2026-11-27 and 2026-11-30 SARs were overwritten before the fix.
+  They stay lost. Their numbers can only be read from the report files.
+- This is one later run, started by hand. At capture the nightly timer had not yet run
+  on the new code.
+- No report had been generated from the new code at capture, so the High, Medium, Low
+  ordering in the POA&M and the SAR is not shown here.
+- Nothing in Cosmos stops an identity with the data contributor role from changing or
+  deleting a run's documents. WORM covers the report blobs only. See docs/ARCHITECTURE.md.
+- The reports pick the newest run by collectedAt and do not check that the run finished.
