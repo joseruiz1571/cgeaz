@@ -66,8 +66,9 @@ clean checkov run says nothing about those two stages.
 ## What changed in code
 
 A Terraform plan was run against the live state after the edits (read-only, `-lock=false`).
-Four resources change in place, listed below. None is applied yet, so the nightly drift job
-will report them until someone applies. Stages 01 and 06 plan clean. Stage 02 plans no resource
+Four resources change in place, listed below. All four were applied on 2026-12-08 (UTC)
+from a saved plan, and a drift-detection run started by hand right after came back clean
+on all four stages. Stages 01 and 06 plan clean. Stage 02 plans no resource
 change; its plan shows only an output difference (`KeyVaults` tier `Free` to `Standard`)
 that these edits do not cause.
 

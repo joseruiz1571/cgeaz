@@ -15,10 +15,11 @@ Identifiers are redacted as `<sub>` and `<email>`; resource names are real.
 | [06-sar-number-reproduced.txt](06-sar-number-reproduced.txt) | "reports read from the store ONLY, any report number reproducible by a stored query"; "runId + collectedAt-stamped collection" | TEST | 2026-12-07, follow-up 2026-12-08 |
 | [07-dry-run-remediation-approval.txt](07-dry-run-remediation-approval.txt) | "enforcement in dry-run with a human at the approval gate" | INSPECTION | 2026-12-07 |
 | [08-gate-blocks-plan.txt](08-gate-blocks-plan.txt) | "the gate demonstrably blocks a non-compliant plan (a closed test PR counts)" | INSPECTION (PR #1 and the CI record), TEST (local run), TEST (PR #12, the armed gate in CI) | 2026-12-07 |
+| [09-tripwire-drill.txt](09-tripwire-drill.txt) | "drift detection in both directions": who is touching reality | TEST | 2026-12-08 |
 | [queries/reproduce-sar.ts](queries/reproduce-sar.ts) | The stored query behind file 06; run it with bun and `az login` | TEST | 2026-12-07 |
 
 Drift detection "in both directions" (does reality match code; who is touching reality)
-has run history in file 05. The "who is touching reality" side has no evidence file yet.
+has run history in file 05. The "who is touching reality" side is file 09: one drill.
 
 ## What the set does not show
 
