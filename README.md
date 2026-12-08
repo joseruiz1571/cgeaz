@@ -1,10 +1,32 @@
-# CGE-AZ capstone: a GRC evidence pipeline on Azure
+# CGE-AZ: Automated GRC Engineering Pipeline for Azure
 
-This repository is Jose Ruiz-Vazquez's capstone for **CGE-AZ: Certified GRC Engineer,
-Azure Specialty** (GRC Engineering Club Training Academy). It is a fork of
+[![compliance-gate](https://github.com/joseruiz1571/cgeaz/actions/workflows/gate.yml/badge.svg)](https://github.com/joseruiz1571/cgeaz/actions/workflows/gate.yml)
+[![drift-detection](https://github.com/joseruiz1571/cgeaz/actions/workflows/drift.yml/badge.svg?event=schedule)](https://github.com/joseruiz1571/cgeaz/actions/workflows/drift.yml)
+
+Capstone repository for **CGE-AZ: Certified GRC Engineer, Azure Specialty** (GRC
+Engineering Club Training Academy). It implements an automated governance, risk and
+compliance (GRC) engineering pipeline in Microsoft Azure: compliance checks run in CI
+before a change can merge, and the deployed infrastructure is checked every night for
+drift from the code. It is a fork of
 [GRCEngClub/cgeaz](https://github.com/GRCEngClub/cgeaz), the course starter.
 
-<!-- Jose: a short paragraph in your own words on why you built it this way goes here. -->
+The gate badge shows the most recent pull request run on any branch. The drift badge
+shows the most recent scheduled run.
+
+## Overview
+
+Point-in-time audits struggle to keep pace with cloud infrastructure that changes daily.
+This repository shows a compliance-as-code design on Azure that:
+
+- **Gates its own changes.** Every pull request to `main` is planned against the live
+  state and tested against the OPA rules in `policy/`. `main` requires the gate to pass.
+- **Detects drift two ways.** A nightly job asks whether Azure still matches the code. An
+  alert rule, the tripwire, emails the owner when someone changes Azure directly.
+- **Collects evidence on a schedule.** Microsoft Defender for Cloud assessments are
+  collected nightly into a Cosmos DB evidence store. A daily POA&M and a weekly SAR are
+  written from that store alone into an immutable (WORM) blob container.
+- **Says what it does not prove.** Every evidence file states its limits, and they are
+  gathered in [What this does not prove](#what-this-does-not-prove).
 
 **Tenancy.** One personal Azure subscription, governed under the management group
 `mg-grc-sandbox`, which sits under `mg-grc`. The GRC baseline initiative and the
@@ -35,6 +57,30 @@ Stage 05 (an AI narrative) is walkthrough-only in the course and is not in this 
 table are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Every policy, collector and
 gate rule is mapped to a NIST CSF 2.0 category in [docs/CONTROLS.md](docs/CONTROLS.md).
 
+## Automated workflows
+
+### 1. Compliance gate (`compliance-gate`, `.github/workflows/gate.yml`)
+
+Runs on every pull request to `main`. It plans stages 01, 03, 04 and 06 against the real
+state with a read-only identity (OIDC, no stored credential), then tests each plan
+against the rules in `policy/` with conftest.
+
+- A repository ruleset requires the `gate` check, so a failing plan cannot merge.
+- A failed rule is named in the run log. The one pull request it has blocked so far was a
+  test written to fail ([evidence/08-gate-blocks-plan.txt](evidence/08-gate-blocks-plan.txt)).
+- It tests only what `policy/` encodes: public blob access, shared-key access, Owner or
+  Contributor role grants, and remediating policy assignments that have no identity.
+
+### 2. Drift detection (`drift-detection`, `.github/workflows/drift.yml`)
+
+Runs nightly (cron 08:00 UTC) and by hand. It runs `terraform plan` on the same four
+stages and turns red if Azure differs from the code or if the check itself breaks.
+
+- It publishes only resource addresses and actions, because plan text holds resource IDs
+  and this repository is public.
+- It says that something changed. It does not say who changed it and it does not
+  remediate. Who changed it is the tripwire's job ([The tripwire](#the-tripwire)).
+
 ## What is the course's and what this fork added
 
 The starter supplied the stages, the two Functions, the six labs, the OPA gate in
@@ -52,7 +98,7 @@ against `git log upstream/main..HEAD`:
   blocks Owner and Contributor grants by role definition ID as well as by name.
   [policy/broad_roles_test.rego](policy/broad_roles_test.rego) holds six tests
   (`conftest verify -p policy`: 6 passed, run 2026-12-07).
-- **An evidence folder,** [evidence/](evidence/README.md), eight files and one stored query.
+- **An evidence folder,** [evidence/](evidence/README.md), nine files and one stored query.
 - **A Tier 0 run:** tflint and checkov on all stages, four code fixes and every skip
   explained, in [docs/TIER0-TOOLS.md](docs/TIER0-TOOLS.md) with [.tflint.hcl](.tflint.hcl).
 - **The tripwire,** `stages/01-foundation/tripwire.tf`: two alert rules and an action
@@ -62,11 +108,30 @@ against `git log upstream/main..HEAD`:
 
 ## Prerequisites
 
-An Azure subscription where the signed-in user can create management groups and
+GitHub Actions enabled on the fork, and an Azure subscription where the signed-in user can create management groups and
 assign roles, Azure CLI, Terraform 1.9 or later, Python 3.11 or later, conftest,
 `git` and a GitHub account (`gh` is used by the fork-arming script). Versions the
 labs were validated on and the regional quota quirks are in
 [docs/SETUP.md](docs/SETUP.md). Windows notes: [docs/SETUP-WINDOWS.md](docs/SETUP-WINDOWS.md).
+
+## Getting started
+
+1. **Clone the repository:**
+
+   ```bash
+   git clone https://github.com/joseruiz1571/cgeaz.git
+   cd cgeaz
+   ```
+
+2. **Set up Azure and the tools.** Follow [docs/SETUP.md](docs/SETUP.md) for accounts,
+   sign-in, provider registration and versions.
+3. **Deploy the stages** in the order under
+   [Deploy order from an empty subscription](#deploy-order-from-an-empty-subscription).
+4. **Connect the fork to Azure.** `labs/06-loop/arm-your-fork.sh <github-user>` creates
+   the read-only CI identity and sets the repository secrets and the one variable the
+   workflows read ([docs/CI-CONNECTION.md](docs/CI-CONNECTION.md)).
+5. **Run and verify the workflows.** Open a test pull request to see `compliance-gate`,
+   or start `drift-detection` by hand from the **Actions** tab.
 
 ## Deploy order from an empty subscription
 
@@ -123,6 +188,22 @@ Before 2026-12-03 the job skipped because the fork was not armed. Three schedule
 have passed (2026-12-04 to 2026-12-06). The file did not check why GitHub started them
 off schedule.
 
+## Validation and troubleshooting
+
+Proof that the controls work is in [evidence/](evidence/README.md), one file per claim,
+each with what it does and does not show. [docs/VALIDATION-LOG.md](docs/VALIDATION-LOG.md)
+is the course's own log of what went wrong when the labs were first run end to end.
+
+If `compliance-gate` or `drift-detection` fails:
+
+- Open the run in the **Actions** tab. A gate failure names the rule and the resource. A
+  drift failure is either real drift (plan exit code 2) or a broken check (any other
+  code); the job summary says which.
+- For sign-in and permission errors, compare the setup with
+  [docs/CI-CONNECTION.md](docs/CI-CONNECTION.md) and [docs/SETUP.md](docs/SETUP.md).
+- If drift is real and nobody ran an apply, read the tripwire's email and the Activity
+  Log query in `labs/02-toolkit/README.md` to see who made the change.
+
 ## Evidence
 
 [evidence/README.md](evidence/README.md) indexes every file, the rubric phrase each one
@@ -130,7 +211,8 @@ answers, its evidence basis (inspection or test) and its capture date. The faile
 proof is [evidence/01-worm-delete-denied.txt](evidence/01-worm-delete-denied.txt): a
 delete on the `reports` container is refused with `BlobImmutableDueToPolicy`. The
 folder also holds the run history, one SAR number reproduced by a stored query, the
-dry-run remediation record, and the gate-block record. Subscription IDs and email addresses in it are redacted.
+dry-run remediation record, the gate-block record and the tripwire drill. Subscription
+IDs and email addresses in it are redacted.
 
 ## The tripwire
 
@@ -172,14 +254,15 @@ Each limit is stated in the file named after it.
   unverified address. The rule cannot tell an apply from an az CLI change, and it does
   not see management group scope, actions, failed attempts or data-plane changes. The
   second rule (Activity Log gone quiet) has not been drilled.
-  [evidence/09-tripwire-drill.txt](evidence/09-tripwire-drill.txt) Management-group-scope changes
-  do not reach the workspace. [docs/CONTROLS.md](docs/CONTROLS.md), "What it does not see"
+  [evidence/09-tripwire-drill.txt](evidence/09-tripwire-drill.txt),
+  [docs/CONTROLS.md](docs/CONTROLS.md), "What it does not see"
 - **The CI role can list storage and Cosmos keys.** The state account no longer accepts
   shared keys; the two Function storage accounts still do.
   [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) section 3, [docs/CI-CONNECTION.md](docs/CI-CONNECTION.md)
 - **Tier 0 ran on a workstation, not in CI.** checkov returns nothing for stages 01 and
   06. The four in-place changes from fixes F2 to F4 were applied on 2026-12-08 and the
-  drift check run by hand afterwards was clean. Two skips await an owner decision. Reasoned claims were not tried in Azure.
+  drift check run by hand afterwards was clean. Two skips await an owner decision.
+  Reasoned claims were not tried in Azure.
   [docs/TIER0-TOOLS.md](docs/TIER0-TOOLS.md)
 
 ## Layout, cost, teardown
@@ -220,3 +303,9 @@ that way ([docs/CI-CONNECTION.md](docs/CI-CONNECTION.md), "IDs and email as vari
 Built on the course starter from the GRC Engineering Club, www.grcengclub.com. The
 stages, Functions, labs and gate are the community's work; the additions listed above
 are this fork's.
+
+## Author
+
+**Jose Javier Ruiz-Vazquez**
+
+GitHub: [@joseruiz1571](https://github.com/joseruiz1571)
