@@ -27,6 +27,13 @@ app = func.FunctionApp()
 # Severity-based SLAs: a POA&M is a plan, not a list.
 SLA_DAYS = {"High": 30, "Medium": 90, "Low": 180}
 
+# Worst first. Sorting on the word itself would put Low ahead of Medium (alphabetical).
+SEVERITY_RANK = {"High": 0, "Medium": 1, "Low": 2}
+
+
+def _by_severity(finding: dict) -> int:
+    return SEVERITY_RANK.get(finding.get("severity"), 3)
+
 
 def _clients():
     credential = DefaultAzureCredential()
@@ -81,7 +88,7 @@ def generate_poam() -> dict:
          "Detected (run)", "Scheduled Completion", "Owner", "Status"]
     )
     rows = []
-    for i, f in enumerate(sorted(findings, key=lambda x: x.get("severity") or ""), 1):
+    for i, f in enumerate(sorted(findings, key=_by_severity), 1):
         severity = f.get("severity") or "Medium"
         due = today + datetime.timedelta(days=SLA_DAYS.get(severity, 90))
         row = {
@@ -128,7 +135,7 @@ def generate_sar() -> dict:
         "## Findings",
         "",
     ]
-    for f in sorted(findings, key=lambda x: x.get("severity") or ""):
+    for f in sorted(findings, key=_by_severity):
         lines += [
             f"### {f.get('displayName')}",
             f"- Severity: {f.get('severity')}",
