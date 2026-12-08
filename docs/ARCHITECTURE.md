@@ -93,9 +93,22 @@ Three rules make this defensible:
 | `frameworks` | `/frameworkId` | A catalog is read whole, one framework at a time. |
 | `mappings` | `/frameworkId` | The crosswalk is queried per target framework when a report resolves which controls an assessment satisfies. |
 
-Document IDs in `assessments` are a hash of `assessmentId|resourceId`, so a re-run
-upserts rather than duplicates; lineage comes from `runId` and `collectedAt` on every
-document. If you change a partition key in your capstone, this table is where you
+Document IDs in `assessments` are a hash of `runId|assessmentId|resourceId`. Each run
+adds its own documents, so a report pinned to an older `runId` can still be re-derived.
+The collector is idempotent within a run (the same write lands on the same ID); each
+invocation is a new run, stored beside the earlier ones. Lineage comes from `runId` and
+`collectedAt` on every document. The collector also asks Defender for `metadata`, so
+severity reaches the store.
+
+The starter hashed `assessmentId|resourceId` only, so each night overwrote the last and
+only the newest report could be re-derived. This fork changed it on 2026-12-07;
+`evidence/06-sar-number-reproduced.txt` records the finding. Two limits remain. Nothing
+in Cosmos stops a document from being changed or deleted by an identity with the data
+contributor role: the WORM guarantee covers the report blobs, not the store. And the
+reports pick the newest run by `collectedAt` with no check that it finished, so a run
+that died partway would be reported as if complete.
+
+If you change a partition key in your capstone, this table is where you
 defend it. A schema you cannot justify is a schema you copied.
 
 ## 3. Identity boundaries

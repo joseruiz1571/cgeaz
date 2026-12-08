@@ -1,9 +1,12 @@
 """CGE-AZ pipeline — Stage 3 collector.
 
 Timer fires nightly -> managed identity -> Defender assessments API -> Cosmos.
-One document per assessment per run, upserted on a deterministic ID so re-runs
-refresh instead of duplicate. Deliberately boring: if you can read this file,
-you can defend this pipeline's data lineage.
+One document per assessment per run. The document ID is built from the run ID,
+the assessment and the resource, so a new run adds its own documents and a report
+pinned to an older runId can still be re-derived. Idempotent within a run: the
+same write repeated lands on the same ID. Each invocation is a new run, a new
+observation, and is stored beside the earlier ones. Deliberately boring: if you can
+read this file, you can defend this pipeline's data lineage.
 """
 
 import datetime
@@ -42,9 +45,12 @@ def _collect() -> dict:
         .get_container_client("assessments")
     )
 
+    # $expand=metadata asks Defender to include severity and categories. Without it
+    # the API leaves metadata out and every finding reaches the reports with no severity.
     url = (
         f"{ARM}/subscriptions/{subscription_id}"
         f"/providers/Microsoft.Security/assessments?api-version={API_VERSION}"
+        "&$expand=metadata"
     )
     written = 0
     while url:
@@ -58,9 +64,11 @@ def _collect() -> dict:
                 props.get("resourceDetails", {}).get("Id")
                 or props.get("resourceDetails", {}).get("id", "")
             )
-            # Deterministic ID: same assessment+resource upserts, never duplicates.
+            # Deterministic ID within a run: the same assessment+resource lands on the
+            # same document. A new run adds its own documents instead of overwriting
+            # the last run's. That is what keeps old reports reproducible.
             doc_id = hashlib.sha256(
-                f"{assessment['name']}|{resource_id}".encode()
+                f"{run_id}|{assessment['name']}|{resource_id}".encode()
             ).hexdigest()[:32]
 
             container.upsert_item(

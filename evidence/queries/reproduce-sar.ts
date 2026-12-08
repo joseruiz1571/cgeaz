@@ -16,8 +16,8 @@
 // store's, one by one. Packages @azure/cosmos and @azure/identity are fetched by bun on
 // first run. It prints counts only. It prints no resource IDs.
 //
-// Limit: the collector upserts one document per assessment and resource, so the store
-// holds the latest run only. Once the next collection runs, an older runId returns 0.
+// Limit: before the collector fix deployed on 2026-12-08, each run overwrote the last, so
+// a runId older than 2026-12-07 returns 0. Runs from 2026-12-07 on are kept side by side.
 
 import { readFileSync } from "node:fs";
 import { CosmosClient } from "@azure/cosmos";
