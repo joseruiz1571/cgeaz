@@ -32,7 +32,8 @@ resource "azurerm_monitor_action_group" "tripwire" {
 #
 # Stateful (auto_mitigation_enabled): per Microsoft's docs, one email when it fires,
 # none while it stays open, and one when it resolves after two or three quiet 15-minute
-# periods. Not yet observed in this estate. The 30-minute window overlaps the frequency so
+# periods. Observed 2026-12-08 (evidence/09-tripwire-drill.txt). The 30-minute window
+# overlaps the frequency so
 # a row that lands late is still counted. Ingestion lag in this workspace peaked at 14.5
 # minutes (median 6.5) across 1,125 rows from 2026-11-23 to 2026-12-06.
 #

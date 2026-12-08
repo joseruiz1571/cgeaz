@@ -140,22 +140,26 @@ the subscription by a person or an unexpected identity, and a second rule emails
 Activity Log goes quiet for 48 hours. Detail, cost and a drill are in
 [docs/CONTROLS.md](docs/CONTROLS.md).
 
-Status as of 2026-12-07: the rules are defined in `stages/01-foundation/tripwire.tf` and
-are not applied; they do not exist in Azure and no drill has been run.
+Status as of 2026-12-08: the rules are applied and have been drilled once. A tag change
+made outside the pipeline reached the owner's inbox 13 minutes later.
+[evidence/09-tripwire-drill.txt](evidence/09-tripwire-drill.txt)
 
 ## What this does not prove
 
 Each limit is stated in the file named after it.
 
-- **Cosmos holds only the latest collection run.** Older report numbers cannot be
-  re-derived from the store. [evidence/README.md](evidence/README.md), file 06.
-- **Every finding has severity Unknown.** [evidence/README.md](evidence/README.md), file 06.
+- **Cosmos keeps collection runs only from 2026-12-07 on.** Earlier runs were overwritten,
+  so the two November SAR numbers cannot be re-derived from the store. Nothing in Cosmos
+  stops a data contributor identity from changing a kept run.
+  [evidence/README.md](evidence/README.md), file 06 and its follow-up.
+- **Findings collected before 2026-12-08 have severity Unknown.** Later runs carry High,
+  Medium or Low. [evidence/README.md](evidence/README.md), file 06 and its follow-up.
 - **The gate has blocked one pull request, a test written to fail.** PR #12 planned a
   public, shared-key storage account; the gate failed it on both storage rules and it was
   closed unmerged. The gate tests only what `policy/` encodes.
   [evidence/08-gate-blocks-plan.txt](evidence/08-gate-blocks-plan.txt)
-- **Run history is short.** Three scheduled green drift runs, not a month; none has
-  detected drift. [evidence/05-run-history.txt](evidence/05-run-history.txt)
+- **Run history is short.** Four scheduled green drift runs by 2026-12-07, not a month;
+  none has detected drift. [evidence/05-run-history.txt](evidence/05-run-history.txt)
 - **The WORM policy is unlocked,** so a role with management rights can shorten or
   remove it. It is unlocked so teardown works.
   [evidence/01-worm-delete-denied.txt](evidence/01-worm-delete-denied.txt),
@@ -163,17 +167,19 @@ Each limit is stated in the file named after it.
 - **The mgmt-ports control only audits,** and its results are in Azure Policy compliance,
   not in the evidence store or the reports. [docs/CONTROLS.md](docs/CONTROLS.md),
   [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) section 6
-- **The tripwire is code that is not applied and has not been drilled.** Once applied it
-  cannot tell an apply from an az CLI change, and it does not see management group
-  scope, actions, failed attempts or data-plane changes. Management-group-scope changes
+- **The tripwire has been drilled once, and its first alert email was lost.** The owner
+  address has to be verified before Azure delivers anything, and nothing flags an
+  unverified address. The rule cannot tell an apply from an az CLI change, and it does
+  not see management group scope, actions, failed attempts or data-plane changes. The
+  second rule (Activity Log gone quiet) has not been drilled.
+  [evidence/09-tripwire-drill.txt](evidence/09-tripwire-drill.txt) Management-group-scope changes
   do not reach the workspace. [docs/CONTROLS.md](docs/CONTROLS.md), "What it does not see"
 - **The CI role can list storage and Cosmos keys.** The state account no longer accepts
   shared keys; the two Function storage accounts still do.
   [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) section 3, [docs/CI-CONNECTION.md](docs/CI-CONNECTION.md)
 - **Tier 0 ran on a workstation, not in CI.** checkov returns nothing for stages 01 and
-  06. Four resources change in place from fixes F2 to F4 and are not applied, so
-  drift-detection will report them once the change is on `main` and until it is
-  applied. Three skips await an owner decision. Reasoned claims were not tried in Azure.
+  06. The four in-place changes from fixes F2 to F4 were applied on 2026-12-08 and the
+  drift check run by hand afterwards was clean. Two skips await an owner decision. Reasoned claims were not tried in Azure.
   [docs/TIER0-TOOLS.md](docs/TIER0-TOOLS.md)
 
 ## Layout, cost, teardown

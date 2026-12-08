@@ -1,0 +1,102 @@
+Tripwire drill: an out-of-band tag write on rg-fafo-legacy fires the alert and emails the owner
+Captured 2026-12-08T03:50Z. Evidence basis: TEST (a change was made outside the pipeline
+and the result observed). The change, the undo and the captures were made by the owner's
+AI assistant from the owner's signed-in workstation, on the owner's go for this drill.
+Email times are the message timestamps in the owner's inbox. Subscription IDs, alert IDs
+and email addresses are not shown. All times are UTC on 2026-12-08.
+
+== 1. Before the drill: the first alert, and an email that never arrived
+
+The two rules and the action group were created by the stage 01 apply (PR #10):
+  ag-grc-tripwire               created 02:13:53
+  alert-grc-out-of-band-change  created 02:13:59
+  alert-grc-tripwire-blind      created 02:13:59
+
+The rule counts the owner's own applies (docs/CONTROLS.md, "What it flags that is
+legitimate"), so it fired on its first evaluation:
+  alert fired                                  02:17:08
+  alert email in the inbox                     none
+
+Why none. When the action group was created, Azure sent the owner a message titled
+"Action required: Verify your email for Azure Monitor action group" (02:13:56) with a
+one-time code good for 30 minutes. The owner had not verified when the alert fired.
+  owner verified; "You're now in the grc-tripwire action group" arrived   02:37:42
+  alert resolved                                                         03:33:10
+  resolved email in the inbox                                            03:33:14
+
+The resolved email was the first alert email delivered. It came 69 minutes after the
+last Activity Log row that matched the rule (02:23:56).
+
+A test notification was tried in between (az monitor action-group test-notifications
+create, alert type logalertv2). Azure refused it: "(Conflict) Free subscription not
+supported". So on this subscription only a real alert can show delivery.
+
+== 2. The drill
+
+Precondition checked: the first alert showed Resolved before the change was made.
+
+Command (docs/CONTROLS.md, drill step 2):
+  STAMP=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  az group update --name rg-fafo-legacy --set tags.tripwire_drill="$STAMP" --query tags -o json
+Output:
+  { "purpose": "cge-az-capstone-seed", "tripwire_drill": "2026-12-08T03:34:04Z" }
+
+rg-fafo-legacy is a seed resource group Terraform does not manage, so this is a change
+the pipeline did not make and drift-detection does not see.
+
+Timeline:
+  change made                                              03:34:04
+  Activity Log row, TimeGenerated                          03:34:06
+  row ingested into law-grc-sandbox                        03:39:18
+  alert fired                                              03:47:09
+  email "CGE-AZ tripwire: a change reached the estate"     03:47:14
+  from change to inbox                                     13 minutes 10 seconds
+
+Activity Log rows for the change, captured 03:49:30 (the query in drill step 4, caller
+left out, caller type added):
+  TimeGenerated                 Ingested                      OperationNameValue                                      CallerType  ResourceGroup
+  2026-12-08T03:34:06.7961563Z  2026-12-08T03:39:18.9968658Z  MICROSOFT.RESOURCES/SUBSCRIPTIONS/RESOURCEGROUPS/WRITE  user        RG-FAFO-LEGACY
+
+Alert records in Azure Monitor, captured 03:48:17 (the query in drill step 4):
+  rule                          condition  severity  fired                         resolved
+  alert-grc-out-of-band-change  Fired      Sev2      2026-12-08T03:47:09.3438037Z  (open)
+  alert-grc-out-of-band-change  Resolved   Sev2      2026-12-08T02:17:08.8694344Z  2026-12-08T03:33:10.6215934Z
+
+== 3. The undo
+
+The documented undo (az group update --remove tags.tripwire_drill) failed on az CLI
+2.94.0 with "Unexpected 'properties_to_remove' was not empty" and left the tag in place.
+This command removed it at 03:48:48:
+  az tag update --resource-id <rg-fafo-legacy id> --operation Delete --tags tripwire_drill
+Tags after: { "purpose": "cge-az-capstone-seed" }, the same as before the drill.
+docs/CONTROLS.md now carries the working command.
+
+The undo is a write too. It landed in the alert that was already open, so no new email
+is expected from it. At capture its row had not yet been ingested.
+
+Resolved email for the drill alert: not yet due at capture. By the first alert's
+timing it should come about 70 minutes after the undo.
+
+== What this proves
+
+- A change made outside the pipeline, on a resource Terraform does not manage, reached
+  the owner by email in 13 minutes without anyone running a query.
+- The rule opens one alert per episode and resolves it by itself. The first alert went
+  from Fired to Resolved, and the resolved email was delivered.
+
+== What it does not prove, and what it exposed
+
+1. An unverified address is a silent failure. The first alert fired and no email was
+   delivered, and nothing in Azure flagged it. Anyone who replaces the address in
+   owner_email has to verify it again before the tripwire can reach them.
+2. The fired email and the resolved email share one subject and both open with "Alert
+   Fired". Only the body line "Monitor condition" tells them apart.
+3. Each write logged a second Success row about 10 minutes after the first, under the
+   same correlation ID (seen on the three applies before the drill). The rule counts
+   both, which keeps an alert open longer than a single row suggests.
+4. The rule cannot tell an apply from any other change by a person. An email the owner
+   cannot match to an apply is the out-of-band change; that judgment is the owner's.
+5. This is one drill, by the estate's own owner identity, with a tag write. Changes at
+   management group scope, actions, failed attempts and data-plane changes are not
+   covered (docs/CONTROLS.md, the tripwire). The second rule, alert-grc-tripwire-blind,
+   was not drilled.

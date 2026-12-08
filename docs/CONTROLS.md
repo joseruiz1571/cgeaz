@@ -98,8 +98,24 @@ sends nothing more while it is open, and sends a resolved email once the conditi
 not been met for two frequency periods (the table lists 15 minutes under both two and
 three periods). Because the window is 30 minutes, a change keeps the condition met for
 up to two more evaluations, so the resolved email should come roughly 1 to 1.5 hours
-after the last change. None of this timing has been seen in this estate yet; the drill
-below is the first time it is observed.
+after the last change. Observed on 2026-12-08: the alert from the applies resolved 69
+minutes after the last matching row, and the drill's email arrived 13 minutes after the
+change ([evidence/09-tripwire-drill.txt](../evidence/09-tripwire-drill.txt)).
+
+**Before the first email can arrive.** Azure sends the address in `owner_email` a
+message titled "Action required: Verify your email for Azure Monitor action group" when
+the action group is created. It carries a one-time code that expires in 30 minutes.
+Until the owner verifies, alerts fire in Azure and no email is delivered. On 2026-12-08
+the first alert fired 20 minutes before the address was verified and its email never
+arrived. After verifying, Azure sends "You're now in the grc-tripwire action group". A
+test notification cannot stand in for this check on a free subscription: Azure answers
+"Free subscription not supported".
+
+**Reading the emails.** The fired email and the resolved email share one subject and
+both open with "Alert Fired". Only the body line "Monitor condition" tells them apart
+(Fired or Resolved). Each write also logs a second Success row about 10 minutes later
+under the same correlation ID, so one change keeps the alert open a little longer than
+the first row suggests.
 
 **What it flags that is legitimate.** Every change a person makes: `terraform apply`,
 `seed-estate.sh`, the lab scripts and portal clicks. The Activity Log records Terraform
@@ -175,8 +191,8 @@ outside the pipeline, on a seed resource group Terraform does not manage, so dri
 stays green. Wait until any alert from the stage 01 apply has resolved first; a change
 made while that alert is open sends no new email. Check in the portal (Monitor, Alerts,
 filter on `alert-grc-out-of-band-change`): no alert, or one whose Alert condition shows
-Resolved, means you can start. The timings below come from Microsoft's docs and have
-not been seen in this estate; write down what you actually see.
+Resolved, means you can start. The timings below come from Microsoft's docs; the drill
+on 2026-12-08 fell inside them. Write down what you actually see.
 
 1. Check both rules exist:
 
@@ -205,12 +221,10 @@ not been seen in this estate; write down what you actually see.
 
 4. Save the proof. The main proof is two things: the time the email arrived, and the
    Activity Log rows for the change. The alert record from Azure Monitor is a bonus. Its
-   query has not been run against a fired alert, the field names are untested, and the
-   `Microsoft.AlertsManagement` provider showed NotRegistered on 2026-12-07, so that
-   section may come back empty. If it does, the file says so and the proof still stands
-   on the email time and the rows. The queries leave the caller out, so the file holds no
-   email address. Use the next free number in `evidence/` (09 when this was written,
-   after the files 04 to 08):
+   query returned both alerts during the 2026-12-08 drill. If it comes back empty, the
+   file says so and the proof still stands on the email time and the rows. The queries
+   leave the caller out, so the file holds no email address. Use the next free number in
+   `evidence/` (09 was used by the first drill):
 
    ```bash
    OUT=evidence/09-tripwire-drill.txt
@@ -259,8 +273,12 @@ not been seen in this estate; write down what you actually see.
 5. Undo the change:
 
    ```bash
-   az group update --name rg-fafo-legacy --remove tags.tripwire_drill --query tags -o json
+   az tag update --resource-id "$(az group show --name rg-fafo-legacy --query id -o tsv)" \
+     --operation Delete --tags tripwire_drill --query properties.tags -o json
    ```
+
+   (`az group update --remove tags.tripwire_drill` fails on az CLI 2.94.0 with
+   "Unexpected 'properties_to_remove' was not empty" and leaves the tag in place.)
 
    The undo is a write too and lands in the alert that is already open, so it sends no
    new email. By Microsoft's docs, a resolved email should follow roughly 1 to 1.5 hours
