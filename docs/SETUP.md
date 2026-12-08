@@ -26,9 +26,9 @@ pay-as-you-go — and that is fine, because the pipeline is deliberately cheap:
   enablement — you still get it. Consider a fresh subscription in your existing
   tenant for a clean sandbox.
 - Everything else is serverless or consumption tier: Cosmos DB serverless,
-  Y1 Functions (the free monthly grant usually covers the course), LRS storage,
-  and a small Log Analytics ingest. Torn down on schedule, the whole course
-  typically lands under a few dollars.
+  Y1 Functions (the free monthly grant usually covers the course), LRS runtime
+  storage, a GRS evidence account (kilobytes), and a small Log Analytics ingest.
+  Torn down on schedule, the whole course typically lands under a few dollars.
 - The budget alert in Lab 1 is not optional for you — it's your only spending
   protection, since pay-as-you-go has no free-account safety net.
 - Run history for the capstone: keep the timers alive until you submit, tear
@@ -124,6 +124,11 @@ Validated lab-run costs: everything except the Defender for Storage trial is fre
 pennies (Cosmos serverless, consumption Functions, one Log Analytics workspace at PerGB2018
 with lab-scale ingestion). Teardown scripts exist in every lab folder; the course-end
 teardown is `terraform destroy` per stage, in reverse order (06 → 04 → 03 → 01).
+Stage 03 holds the evidence (Cosmos account, database, containers, evidence storage
+account, `reports` container), and those resources carry `prevent_destroy = true`, so
+`terraform destroy` in stage 03 stops with an error. For the course-end teardown, set
+those seven `prevent_destroy` lines to `false`, then run `terraform destroy`. The flag is
+read from the code at plan time, so no apply is needed in between. The WORM policy on `reports` must also still be unlocked (labs/04-evidence/README.md).
 
 ## 7. Windows / Git Bash notes
 
