@@ -1,0 +1,100 @@
+One report number reproduced: the 2026-12-07 SAR against its pinned collection run
+Captured 2026-12-07T09:23Z from a workstation signed in as the deployer.
+Evidence basis: TEST (the numbers were re-derived by a query, not just read). Subscription
+IDs and resource IDs are not shown. Everything below is copied from command output.
+
+== 1. The report's own header
+
+Command:
+  az storage blob download --account-name stgrcevidpzu80v --container-name reports \
+    --name sar/2026/12/sar-2026-12-07.md --file sar-2026-12-07.md --auth-mode login
+  sed -n 1,6p sar-2026-12-07.md
+
+Result (blob created 2026-12-07T07:00:02Z, 24240 bytes, the weekly SAR timer's time):
+  # Security Assessment Report (SAR)
+  
+  - **Collection run:** `e605491a-7630-4076-80a3-4f0abcdf5d93`
+  - **Collected at:** 2026-12-07T05:00:00.370670+00:00
+  - **Open findings:** 77
+  - **By severity:** Unknown: 77
+
+So the report claims three numbers: it was pinned to run e605491a-7630-4076-80a3-4f0abcdf5d93,
+it lists 77 open findings, and it puts all 77 in one severity bucket, "Unknown".
+
+== 2. The stored query
+
+The query text lives in evidence/queries/reproduce-sar.ts, which anyone with a Cosmos data
+role can run. The two that reproduce the numbers, as stored there:
+
+  Open findings for the pinned run:
+    SELECT VALUE COUNT(1) FROM c WHERE c.runId = @run AND c.status = 'Unhealthy'
+
+  By severity (a missing, null or empty severity counts as Unknown, as the generator does):
+    SELECT s.severity, COUNT(1) AS n FROM (
+      SELECT (IS_DEFINED(c.severity) AND NOT IS_NULL(c.severity) AND c.severity != ''
+              ? c.severity : 'Unknown') AS severity
+      FROM c WHERE c.runId = @run AND c.status = 'Unhealthy') s GROUP BY s.severity
+
+  Documents carrying any severity value in the run (used in note 2 below):
+    SELECT VALUE COUNT(1) FROM c WHERE c.runId = @run AND IS_DEFINED(c.severity) AND NOT IS_NULL(c.severity)
+
+They mirror the generator: functions/reports/function_app.py, _unhealthy() for the filter
+and generate_sar() for the Counter by severity.
+
+Cosmos has local auth disabled. The script signs in with the Entra token from `az login`
+(AzureCliCredential). The deployer holds Cosmos DB Built-in Data Contributor
+(02-identity-boundaries.txt).
+
+== 3. The re-run
+
+Command (the second argument also compares the SAR's findings to the store's, one by one):
+  COSMOS_ENDPOINT=https://cosmos-grc-evidence-pzu80v.documents.azure.com:443/ \
+    bun evidence/queries/reproduce-sar.ts e605491a-7630-4076-80a3-4f0abcdf5d93 sar-2026-12-07.md
+
+Result:
+  Q1 runs in store: [{"runId":"e605491a-7630-4076-80a3-4f0abcdf5d93","collectedAt":"2026-12-07T05:00:00.370670+00:00","docs":144}]
+  Q2 latest run: {"runId":"e605491a-7630-4076-80a3-4f0abcdf5d93","collectedAt":"2026-12-07T05:00:00.370670+00:00"} | using runId e605491a-7630-4076-80a3-4f0abcdf5d93
+  Q3 open findings: [77]
+  Q4 by severity: [{"severity":"Unknown","n":77}]
+  Q6 documents with a severity value: [0]
+  SAR pinned run: e605491a-7630-4076-80a3-4f0abcdf5d93 | matches runId used: true
+  SAR findings: 77 | store findings: 77
+  pair-by-pair identical: true
+
+  Open findings: SAR 77, query 77. By severity: SAR "Unknown: 77", query Unknown 77.
+  The SAR's 77 (assessment, resource) pairs and the store's 77 are the same set.
+
+Negative control, run in the same session with a runId that does not exist
+(00000000-0000-0000-0000-000000000000):
+  Q3 open findings: [0]
+  Q4 by severity: []
+  Q6 documents with a severity value: [0]
+So the count does depend on the runId and is not a constant.
+
+== What this proves
+
+- For the one SAR whose run is still in the store, the open-findings count, the severity
+  split and the list of findings can all be re-derived from Cosmos with a stored query
+  keyed on the pinned runId. The report reads the store, and the store agrees with it.
+
+== What it does not prove, and what it exposes
+
+1. Only the latest run can be reproduced. The collector upserts each assessment under a
+   deterministic id (functions/collect_assessments/function_app.py lines 61 to 68), so
+   every night overwrites the previous run's documents and stamps them with the new runId.
+   Cosmos held one run, 144 documents, at capture (05-run-history.txt section 2a). After
+   the next collection (05:00 UTC on 2026-12-08) the runId above will return 0, and the
+   2026-11-27 and 2026-11-30 SARs (runs 12b1dd8d-... and 9f0e3fbc-...) cannot be re-derived
+   from Cosmos at all. Their numbers (33 and 54 open findings) can only be read from the
+   report files. This file is the receipt for the one number that could be reproduced
+   today.
+2. The severity split is not informative. All 77 findings are "Unknown" because the
+   collector stores severity from props.metadata.severity and none of the 144 documents
+   has a severity value (query Q6 above: documents with a severity value in this run: 0). The
+   same 77 findings appear in the 2026-12-07 POA&M json with severity "Medium" for every
+   item, because the POA&M generator defaults a missing severity to Medium. So the SAR says
+   Unknown and the POA&M says Medium for the same findings. The numbers reproduce; what
+   they mean is thin.
+3. The counts are of Defender for Cloud assessments in status Unhealthy. They are not a
+   count of every control failure. The custom control in 03-mgmt-ports-noncompliant.txt does not feed
+   this store.

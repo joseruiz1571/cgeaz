@@ -130,12 +130,12 @@ management-group policy set resource replaced the deprecated one.
 
 ### 4. The proof: a denied deployment
 
-**where:** `cgeaz/stages/01-foundation` (any directory with az works)
+**where:** `cgeaz/` (the repo root, so the evidence file lands in `evidence/`)
 
 ```bash
 az storage account create --name stgrcdenytest$RANDOM --resource-group rg-grc-sandbox-dev \
   --location eastus --sku Standard_LRS --allow-blob-public-access true \
-  2>&1 | tee lab3-deny-evidence.txt
+  2>&1 | tee evidence/04-deny-public-blob.rerun.txt
 ```
 
 **Expected output:** the command FAILS, and the failure is the deliverable:
@@ -146,9 +146,11 @@ RequestDisallowedByPolicy
 
 Read the full error: it names the policy, the initiative, and the assignment (the
 `Policy identifiers` block), and the resource was never created. The `tee` above saved
-the full text to `lab3-deny-evidence.txt` — that file is your preventive-control
-evidence artifact. (The CLI prints a text error, not clean JSON; the raw text with the
-policy identifiers is the artifact.)
+the full text to `evidence/04-deny-public-blob.rerun.txt`, which is your own
+preventive-control evidence artifact. The curated capture in this repo,
+`evidence/04-deny-public-blob.txt`, is a stored record with a header; do not tee over it.
+(The CLI prints a text error, not clean JSON; the raw text with the policy identifiers is
+the artifact.)
 
 > **If the create unexpectedly SUCCEEDS:** you likely ran it within moments of the
 > apply. Validated: enforcement was live within ~2 minutes of assignment. Delete the
