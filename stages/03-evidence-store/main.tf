@@ -67,7 +67,7 @@ resource "azurerm_cosmosdb_sql_database" "grc" {
   }
 }
 
-# assessments: one document per finding per run. Partitioned by subscription+date query pattern.
+# assessments: one document per finding per run. Partitioned by /subscriptionId.
 resource "azurerm_cosmosdb_sql_container" "assessments" {
   name                = "assessments"
   resource_group_name = local.evidence_rg
@@ -80,7 +80,7 @@ resource "azurerm_cosmosdb_sql_container" "assessments" {
   }
 }
 
-# frameworks: CSF 2.0 / 800-53 catalogs as records we own.
+# frameworks: CSF 2.0 functions and categories, seeded by labs/04-evidence/seed_frameworks.py; nothing reads it yet.
 resource "azurerm_cosmosdb_sql_container" "frameworks" {
   name                = "frameworks"
   resource_group_name = local.evidence_rg
@@ -93,7 +93,7 @@ resource "azurerm_cosmosdb_sql_container" "frameworks" {
   }
 }
 
-# mappings: the crosswalk — which assessment satisfies which control in which framework.
+# mappings: intended crosswalk (assessment to control per framework); nothing writes or reads it yet.
 resource "azurerm_cosmosdb_sql_container" "mappings" {
   name                = "mappings"
   resource_group_name = local.evidence_rg
@@ -162,7 +162,7 @@ resource "azurerm_role_assignment" "deployer_blob_data" {
   principal_id         = local.deployer_id
 }
 
-# The deployer also seeds the frameworks/mappings containers (labs/04's seed script),
+# The deployer also runs labs/04's seed script, which writes the frameworks container,
 # so it gets the Cosmos data-plane contributor role. Same reasoning as the blob role above.
 resource "azurerm_cosmosdb_sql_role_assignment" "deployer_cosmos_write" {
   resource_group_name = local.evidence_rg

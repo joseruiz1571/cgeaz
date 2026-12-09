@@ -154,3 +154,146 @@ What it does not prove
 - Nothing in Cosmos stops an identity with the data contributor role from changing or
   deleting a run's documents. WORM covers the report blobs only. See docs/ARCHITECTURE.md.
 - The reports pick the newest run by collectedAt and do not check that the run finished.
+
+== Follow-up, 2026-12-09: the first scheduled collection on the new code, and the first POA&M pinned to a scheduled run on it
+
+Captured 2026-12-09T11:06Z from the same workstation. Evidence basis: TEST (the numbers were
+re-derived by the stored query, and compared with the report files).
+
+What happened since the 2026-12-08 follow-up (the first three are detailed in
+05-run-history.txt, sections 2c and 2d):
+- 2026-12-08 00:57Z: a collection was run by hand (b045e742, after the redeploy).
+- 2026-12-08 05:00Z: the scheduled collection ran and failed. No run was written.
+- 2026-12-08 18:57Z: a collection was run by hand (f2e1f2bc, to test that the deployed
+  collector still worked after the failed night). Hand runs are not scheduled runs.
+- 2026-12-09 05:00Z: the collector timer ran and wrote run 5bc9e457, the first scheduled
+  collection on the new code that succeeded.
+- 2026-12-09 06:00Z: the POA&M timer wrote poam-2026-12-09.json, pinned to 5bc9e457.
+
+The store, with the stored query and no runId (so it uses the latest run):
+  COSMOS_ENDPOINT=https://cosmos-grc-evidence-pzu80v.documents.azure.com:443/ \
+    bun evidence/queries/reproduce-sar.ts
+
+Result:
+  Q1 runs in store: [{"runId":"e605491a-7630-4076-80a3-4f0abcdf5d93","collectedAt":"2026-12-07T05:00:00.370670+00:00","docs":144},{"runId":"b045e742-bc98-4765-a8c3-758f6fd24cea","collectedAt":"2026-12-08T00:57:20.970857+00:00","docs":144},{"runId":"f2e1f2bc-5305-4f78-a9d6-8945d339cb88","collectedAt":"2026-12-08T18:57:23.570384+00:00","docs":147},{"runId":"5bc9e457-813b-4cb3-ab0a-7bb3fbca8eac","collectedAt":"2026-12-09T05:00:00.602510+00:00","docs":147}]
+  Q2 latest run: {"runId":"5bc9e457-813b-4cb3-ab0a-7bb3fbca8eac","collectedAt":"2026-12-09T05:00:00.602510+00:00"} | using runId 5bc9e457-813b-4cb3-ab0a-7bb3fbca8eac
+  Q3 open findings: [74]
+  Q4 by severity: [{"severity":"High","n":12},{"severity":"Low","n":30},{"severity":"Medium","n":32}]
+  Q6 documents with a severity value: [147]
+
+Four runs are in the store: e605491a (scheduled, 2026-12-07), b045e742 (HAND), f2e1f2bc (HAND)
+and 5bc9e457 (scheduled, 2026-12-09). The newest run has severity on 147 of 147 documents,
+74 open findings, High 12, Medium 32, Low 30.
+
+Older runs still return their documents. The same query keyed on each older runId:
+
+  bun evidence/queries/reproduce-sar.ts e605491a-7630-4076-80a3-4f0abcdf5d93
+  Q2 latest run: {"runId":"5bc9e457-813b-4cb3-ab0a-7bb3fbca8eac","collectedAt":"2026-12-09T05:00:00.602510+00:00"} | using runId e605491a-7630-4076-80a3-4f0abcdf5d93
+  Q3 open findings: [77]
+  Q4 by severity: [{"severity":"Unknown","n":77}]
+  Q6 documents with a severity value: [0]
+
+  bun evidence/queries/reproduce-sar.ts b045e742-bc98-4765-a8c3-758f6fd24cea
+  Q2 latest run: {"runId":"5bc9e457-813b-4cb3-ab0a-7bb3fbca8eac","collectedAt":"2026-12-09T05:00:00.602510+00:00"} | using runId b045e742-bc98-4765-a8c3-758f6fd24cea
+  Q3 open findings: [77]
+  Q4 by severity: [{"severity":"High","n":12},{"severity":"Low","n":30},{"severity":"Medium","n":35}]
+  Q6 documents with a severity value: [144]
+
+  bun evidence/queries/reproduce-sar.ts f2e1f2bc-5305-4f78-a9d6-8945d339cb88
+  bun evidence/queries/reproduce-sar.ts 5bc9e457-813b-4cb3-ab0a-7bb3fbca8eac
+  (the two calls' outputs, each headed by its runId)
+  == f2e1f2bc-5305-4f78-a9d6-8945d339cb88
+  Q3 open findings: [74]
+  Q4 by severity: [{"severity":"High","n":12},{"severity":"Low","n":30},{"severity":"Medium","n":32}]
+  Q6 documents with a severity value: [147]
+  == 5bc9e457-813b-4cb3-ab0a-7bb3fbca8eac
+  Q3 open findings: [74]
+  Q4 by severity: [{"severity":"High","n":12},{"severity":"Low","n":30},{"severity":"Medium","n":32}]
+  Q6 documents with a severity value: [147]
+
+The 2026-12-07 SAR still reproduces from the store, pair by pair, with three later runs in
+the store. The SAR was downloaded again from the reports container (az storage blob
+download, as in section 1) and compared:
+
+  bun evidence/queries/reproduce-sar.ts e605491a-7630-4076-80a3-4f0abcdf5d93 sar-2026-12-07.md
+  Q3 open findings: [77]
+  Q4 by severity: [{"severity":"Unknown","n":77}]
+  Q6 documents with a severity value: [0]
+  SAR pinned run: e605491a-7630-4076-80a3-4f0abcdf5d93 | matches runId used: true
+  SAR findings: 77 | store findings: 77
+  pair-by-pair identical: true
+
+(The Q1 line, the list of four runs, is the same in every call and is left out after the
+first block. For f2e1f2bc and 5bc9e457 the Q2 line is left out too; Q2 only repeats the
+latest run and the runId used.)
+
+The POA&M pinned to the new scheduled run. Command (files read with az storage blob
+download-batch, as in 05-run-history.txt section 2b):
+  jq -r '[.collectedAt,.runId,(.items|length)]|@tsv' <file>
+Result, columns: collectedAt, runId, open items:
+  poam-2026-12-08.json:  2026-12-08T00:57:20.970857+00:00  b045e742-bc98-4765-a8c3-758f6fd24cea  77
+  poam-2026-12-09.json:  2026-12-09T05:00:00.602510+00:00  5bc9e457-813b-4cb3-ab0a-7bb3fbca8eac  74
+
+Both blobs were created by the POA&M timer (06:00:02Z and 06:00:03Z, 05-run-history.txt
+section 1). The two differ in what they are pinned to:
+- poam-2026-12-08.json is pinned to b045e742, a HAND run, because the scheduled collection of
+  2026-12-08 failed and wrote nothing, so b045e742 was the newest run at 06:00Z.
+- poam-2026-12-09.json is pinned to 5bc9e457, a scheduled run on the new code. It is the first
+  POA&M pinned to a scheduled run on the new code.
+
+Severity order in each, command:
+  jq -r '.items|map(.severity)|join(",")' <file> | tr ',' '\n' | uniq -c
+  poam-2026-12-08.json:
+    12 High
+    35 Medium
+    30 Low
+  poam-2026-12-09.json:
+    12 High
+    32 Medium
+    30 Low
+Each file lists the items worst first (High, then Medium, then Low). Distinct values,
+command: jq -r '.items|map(.severity)|unique|join(",")' <file>
+  poam-2026-12-08.json:  High,Low,Medium
+  poam-2026-12-09.json:  High,Low,Medium
+No item is Unknown. The 12-09 counts
+match the store query for 5bc9e457 above: 74 open, High 12, Medium 32, Low 30. The 12-08
+counts match the store query for b045e742: 77 open, High 12, Medium 35, Low 30.
+
+Documents per container in database grc, from the Azure Monitor DocumentCount metric.
+Command (read-only, run 2026-12-09T11:25Z; <sub> is the subscription):
+  az monitor metrics list \
+    --resource /subscriptions/<sub>/resourceGroups/rg-grc-evidence-dev/providers/Microsoft.DocumentDB/databaseAccounts/cosmos-grc-evidence-pzu80v \
+    --metric DocumentCount --aggregation Maximum --interval PT1H \
+    --start-time 2026-12-09T00:00:00Z --end-time 2026-12-09T11:00:00Z \
+    --filter "DatabaseName eq 'grc' and CollectionName eq '*'" -o json \
+  | jq -r '.value[].timeseries[] | (.metadatavalues|map("\(.name.value)=\(.value)")|join(" ")) as $k | "\($k)\t" + ([.data[]|select(.maximum!=null)|"\(.timeStamp) \(.maximum)"]|last)'
+Result (the last hourly point with a value, per container):
+  collectionname=assessments databasename=grc	2026-12-09T10:00:00Z 582.0
+  collectionname=frameworks databasename=grc	2026-12-09T10:00:00Z 7.0
+  collectionname=mappings databasename=grc	2026-12-09T10:00:00Z 0.0
+The assessments count, 582, is the sum of the four runs in Q1 above (144 + 144 + 147 + 147).
+The mappings container holds no documents.
+
+What this follow-up proves
+- A collection run on the new code started by the timer, not by hand, is in the store with
+  severity on every document (147 of 147).
+- A POA&M written by the timer from that run carries the same open count and the same
+  severity split as the store query for that runId, and lists High before Medium before Low.
+- Older runs, including one from before the collector change (e605491a), still return their
+  documents, and the 2026-12-07 SAR still reproduces from the store pair by pair.
+
+What it does not prove
+- Only the counts and the severity split of the 12-09 POA&M were compared with the store.
+  Its items were not compared one by one against the store's documents (the POA&M items
+  carry a resource id and a weakness, and the stored query compares assessment and resource
+  pairs). Not checked.
+- No SAR has been generated from the new code. The latest SAR is 2026-12-07 (05-run-history.txt
+  section 1). The next weekly SAR timer fires on Monday 2026-12-14. The "SAR" part of the
+  earlier note that no report had been generated from the new code is therefore still true;
+  the POA&M part is not.
+- One scheduled night of 12 failed (2026-12-08) and no log holds the cause. The 12-09
+  success is one night. It is not a streak.
+- Nothing in Cosmos stops an identity with the data contributor role from changing or
+  deleting a run's documents. WORM covers the report blobs only. See docs/ARCHITECTURE.md.
+- The runs behind the 2026-11-27 and 2026-11-30 SARs were overwritten before the fix and
+  stay lost.

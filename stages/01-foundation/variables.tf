@@ -5,7 +5,7 @@ variable "location" {
 }
 
 variable "owner_email" {
-  description = "Owner tag applied to governed resource groups; the POA&M generator resolves finding owners from it."
+  description = "Owner tag applied to governed resource groups."
   type        = string
 }
 

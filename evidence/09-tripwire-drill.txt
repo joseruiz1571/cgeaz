@@ -75,7 +75,8 @@ The undo is a write too. It landed in the alert that was already open, so no new
 is expected from it. At capture its row had not yet been ingested.
 
 Resolved email for the drill alert: not yet due at capture. By the first alert's
-timing it should come about 70 minutes after the undo.
+timing it should come about 70 minutes after the undo. (Follow-up 2026-12-09 at the end of
+this file: Azure shows the alert resolved at 05:03:07.)
 
 == What this proves
 
@@ -100,3 +101,56 @@ timing it should come about 70 minutes after the undo.
    management group scope, actions, failed attempts and data-plane changes are not
    covered (docs/CONTROLS.md, the tripwire). The second rule, alert-grc-tripwire-blind,
    was not drilled.
+
+== Follow-up, 2026-12-09: the drill alert resolved in Azure
+
+Captured 2026-12-09T11:07Z from the owner's signed-in workstation. Evidence basis: INSPECTION
+(a record Azure reports; nothing was changed). Subscription IDs are not shown.
+
+Section 3 above said the drill alert's resolved email was not yet due at capture (2026-12-08
+03:50Z). The alert has since resolved. Command (read-only GET, re-run 2026-12-09T11:24Z;
+<sub> is the subscription):
+  az rest --method get --url "https://management.azure.com/subscriptions/<sub>/providers/Microsoft.AlertsManagement/alerts?api-version=2019-03-01&timeRange=7d&includeContext=false" \
+    --query "value[].[name, properties.essentials.monitorCondition, properties.essentials.severity, properties.essentials.startDateTime, properties.essentials.monitorConditionResolvedDateTime, properties.essentials.alertState]" -o tsv
+
+Result, 2 alert records in the 7 day window (columns: alert name, monitor condition,
+severity, start, resolved, alert state):
+  Tripwire: someone changed the estate	Resolved	Sev2	2026-12-08T03:47:09.3438037Z	2026-12-08T05:03:07.5974325Z	New
+  Tripwire: someone changed the estate	Resolved	Sev2	2026-12-08T02:17:08.8694344Z	2026-12-08T03:33:10.6215934Z	New
+
+The rule behind each record. The raw alertRule value is a full resource ID that contains
+the subscription, so only its last path segment is printed. Command:
+  az rest --method get --url "<same URL>" \
+    --query "value[].[properties.essentials.startDateTime, properties.essentials.alertRule]" -o tsv \
+    | awk -F'\t' '{n=split($2,a,"/"); print $1"\t"a[n]}'
+Result:
+  2026-12-08T03:47:09.3438037Z	alert-grc-out-of-band-change
+  2026-12-08T02:17:08.8694344Z	alert-grc-out-of-band-change
+
+The record that started at 03:47:09 is the drill alert (section 2), and Azure shows it
+Resolved at 2026-12-08T05:03:07Z. That is 1 hour 14 minutes 19 seconds after the undo
+command at 03:48:48 (section 3). The record that started at 02:17:08 matches section 1
+(fired 02:17:08, resolved 03:33:10). No other alert record is in the window, and none for alert-grc-tripwire-blind.
+
+Email. The owner's mailbox was read on 2026-12-09 at about 11:45Z (one thread, found by searching
+for the alert subject; message times are the mailbox timestamps, as in the sections above).
+The thread holds three messages with the subject "CGE-AZ tripwire: a change reached the
+estate":
+  03:33:14  body says "Monitor condition: Resolved"   the first alert's resolved email (section 1)
+  03:47:14  body says "Monitor condition: Fired"      the drill alert's fired email (section 2)
+  05:03:14  body says "Monitor condition: Resolved"   the drill alert's resolved email
+The 05:03:14 message carries the same alert ID as the 03:47:14 one, and it came 7 seconds
+after the resolved time Azure shows (05:03:07). Its header line reads "Alert Fired at
+December 8, 2026 5:03 UTC", the same wording finding 2 above describes. An earlier search,
+on 2026-12-08, had missed it: the mail client files it under the earlier two as one
+conversation, and it was still unread on 2026-12-09.
+
+What this adds
+- The drill alert's monitor condition went from Fired to Resolved about an hour and a
+  quarter after the undo, as the first alert's did. The alert's separate state field (the
+  one a person sets) reads New on both records (the last column above).
+- The drill alert's resolved email was delivered at 05:03:14, so both alerts now have a
+  delivered resolved email (the first alert's at 03:33:14, section 1).
+What it does not add
+- The message bodies are not copied here: they carry the subscription ID in every link.
+  The three lines above are read from them.
