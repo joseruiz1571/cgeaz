@@ -1,9 +1,11 @@
 Run history: report blobs, collection runs, drift and gate workflow runs
-Captured 2026-12-07T09:21Z from a workstation signed in as the deployer, with the gh CLI
+Captured 2026-12-09T11:06Z from a workstation signed in as the deployer, with the gh CLI
 read-only against joseruiz1571/cgeaz (always -R; without it gh reads the upstream repo).
 Evidence basis: INSPECTION. These are listings the services report. Nothing here is a test.
 Subscription IDs are not shown. Everything below is copied from command output, except
-the plain-words notes under "Gaps and early runs".
+the plain-words notes under "Gaps and early runs" and the notes under each listing.
+This file replaces the capture of 2026-12-07T09:21Z. Where that capture held history that
+can no longer be read from the service, the text is kept and labelled "Earlier capture".
 
 == 1. Report blobs (what the reporting identity wrote, and when)
 
@@ -11,7 +13,7 @@ Command:
   az storage blob list --account-name stgrcevidpzu80v --container-name reports \
     --auth-mode login --query "sort_by([].{t:properties.creationTime,n:name,b:properties.contentLength},&t)"
 
-Result, 26 blobs, columns: creation time (UTC), blob name, bytes:
+Result, 30 blobs, columns: creation time (UTC), blob name, bytes:
 
   2026-11-27T01:12:53+00:00  worm-test.txt                      5
   2026-11-27T01:57:31+00:00  poam/2026/11/poam-2026-11-27.json  14927
@@ -39,64 +41,123 @@ Result, 26 blobs, columns: creation time (UTC), blob name, bytes:
   2026-12-07T06:00:02+00:00  poam/2026/12/poam-2026-12-07.json  36388
   2026-12-07T06:00:02+00:00  poam/2026/12/poam-2026-12-07.xlsx  9171
   2026-12-07T07:00:02+00:00  sar/2026/12/sar-2026-12-07.md      24240
+  2026-12-08T06:00:02+00:00  poam/2026/12/poam-2026-12-08.json  36274
+  2026-12-08T06:00:02+00:00  poam/2026/12/poam-2026-12-08.xlsx  9222
+  2026-12-09T06:00:03+00:00  poam/2026/12/poam-2026-12-09.json  34814
+  2026-12-09T06:00:03+00:00  poam/2026/12/poam-2026-12-09.xlsx  9094
 
-Counts from that list: 11 POA&M json files and 11 xlsx files (2026-11-27 to 2026-12-07,
+Counts from that list: 13 POA&M json files and 13 xlsx files (2026-11-27 to 2026-12-09,
 one pair per day, no day missing), 3 SAR files (2026-11-27, 2026-11-30, 2026-12-07), and
-worm-test.txt, the blob used in 01-worm-delete-denied.txt.
+worm-test.txt, the blob used in 01-worm-delete-denied.txt. The 2026-12-07 capture listed 26
+blobs; the 4 new ones are the 12-08 and 12-09 POA&M pairs.
 
 Timer or hand? The timers in functions/reports/function_app.py are POA&M 06:00 UTC daily
-and SAR 07:00 UTC Mondays. Every POA&M from 2026-11-28 on was created at 06:00:01 or
-06:00:02 and the 2026-11-30 and 2026-12-07 SARs at 07:00:02, which is the
-timer. The 2026-11-27 files (01:57:31) were made by hand: they are before the first 06:00
-timer and the 11-27 SAR is a Friday. The listing alone cannot show who triggered them;
-that reading is from the times.
+(line 153) and SAR 07:00 UTC Mondays (line 158). Every POA&M from 2026-11-28 through
+2026-12-09 was created at 06:00:01, 06:00:02 or 06:00:03, which is the timer. The
+2026-11-30 and 2026-12-07 SARs were created at 07:00:02, also the timer. The 2026-11-27
+files (01:57:31) were made by hand: they are before the first 06:00 timer and the 11-27 SAR
+is a Friday. The listing alone cannot show who triggered them; that reading is from the
+times. No SAR has been written since 2026-12-07. The next Monday is 2026-12-14.
+
+A POA&M written by the timer is not the same as a POA&M pinned to a timer run. The 12-08
+POA&M was written by the 06:00 timer but is pinned to a hand run (see section 2b).
 
 == 2. Collection runs over time
 
 2a. What Cosmos holds today.
 
-Command (stored in evidence/queries/reproduce-sar.ts, query Q1):
+Command (stored in evidence/queries/reproduce-sar.ts, query Q1; the script prints Q1 to Q6, minus Q5,
+with no SAR file, and only the Q1 line is quoted here):
   SELECT c.runId, c.collectedAt, COUNT(1) AS docs FROM c GROUP BY c.runId, c.collectedAt
 
-Result against database grc, container assessments, captured 2026-12-07T09:22Z:
+  COSMOS_ENDPOINT=https://cosmos-grc-evidence-pzu80v.documents.azure.com:443/ \
+    bun evidence/queries/reproduce-sar.ts
+
+Result against database grc, container assessments, captured 2026-12-09T11:06Z:
+  Q1 runs in store: [{"runId":"e605491a-7630-4076-80a3-4f0abcdf5d93","collectedAt":"2026-12-07T05:00:00.370670+00:00","docs":144},{"runId":"b045e742-bc98-4765-a8c3-758f6fd24cea","collectedAt":"2026-12-08T00:57:20.970857+00:00","docs":144},{"runId":"f2e1f2bc-5305-4f78-a9d6-8945d339cb88","collectedAt":"2026-12-08T18:57:23.570384+00:00","docs":147},{"runId":"5bc9e457-813b-4cb3-ab0a-7bb3fbca8eac","collectedAt":"2026-12-09T05:00:00.602510+00:00","docs":147}]
+
+Cosmos holds FOUR runs. Who started each, read from the stamp and from 2c and 2d below:
+
+  runId     collectedAt (UTC)      docs  started by
+  e605491a  2026-12-07T05:00:00Z   144   timer (scheduled)
+  b045e742  2026-12-08T00:57:20Z   144   HAND, after the collector redeploy
+  f2e1f2bc  2026-12-08T18:57:23Z   147   HAND, one test run after the failed night
+  5bc9e457  2026-12-09T05:00:00Z   147   timer (scheduled)
+
+Two hand runs sit between the scheduled runs of 2026-12-07 and 2026-12-09, and the scheduled
+run of 2026-12-08 failed (2c). Hand runs are not counted as scheduled runs anywhere in this
+file.
+
+Earlier capture, 2026-12-07T09:22Z (kept: this state no longer exists to be re-queried).
+Same query, same container:
   [{"runId":"e605491a-7630-4076-80a3-4f0abcdf5d93","collectedAt":"2026-12-07T05:00:00.370670+00:00","docs":144}]
 
-Cosmos holds ONE run, 144 documents. It does not hold the history. The collector writes
-one document per assessment and resource under a deterministic id, and upserts it
-(functions/collect_assessments/function_app.py lines 61 to 68), so each night's run
-overwrites the last night's documents and stamps them with the new runId. The history
-survives only inside the reports, which carry the pinned runId and collectedAt.
+Cosmos held ONE run, 144 documents. It did not hold the history. The collector wrote one
+document per assessment and resource under a deterministic id, and upserted it
+(functions/collect_assessments/function_app.py lines 61 to 68 at that capture), so each
+night's run overwrote the last night's documents and stamped them with the new runId. The
+history survived only inside the reports, which carry the pinned runId and collectedAt.
+That changed with PR #13 (merged 2026-12-08T00:53Z, commit ded02ac); see
+06-sar-number-reproduced.txt, follow-up 2026-12-08. Runs collected before 2026-12-07 are
+gone from Cosmos; their numbers can be read from the report files below.
 
-2b. Distinct runs, read from the 11 POA&M json files in the store.
+2b. Distinct runs, read from the 13 POA&M json files in the store.
 
 Command:
   az storage blob download-batch --account-name stgrcevidpzu80v -s reports -d <dir> \
     --pattern "poam/*/*/*.json" --auth-mode login
   for f in <dir>/poam/*/*/*.json; do jq -r '[.collectedAt,.runId,(.items|length)]|@tsv' $f; done
 
-Result, columns: collectedAt (UTC), runId, open items in that run's POA&M:
+Result, columns: collectedAt (UTC), runId, open items in that run's POA&M. The last two
+columns were added by hand from this file: whether a hand run or the timer started the run
+(from the stamp, see below), and whether the run is still in Cosmos (2a):
 
-  2026-11-27T01:03:00.433433+00:00  12b1dd8d-53ea-46d4-ae52-b7b8d091d820  33
-  2026-11-28T05:00:00.314235+00:00  022ca42f-814d-499c-8009-cb8c9a6070fa  54
-  2026-11-29T05:00:00.573505+00:00  249d1e4d-e079-4667-8854-a6bd1848c06e  54
-  2026-11-30T05:00:00.496125+00:00  9f0e3fbc-61fa-4c73-bd56-bc23f7598b76  54
-  2026-12-01T05:00:00.565463+00:00  c12cdcb9-2140-43a3-9538-a151e028478c  54
-  2026-12-02T05:00:00.754600+00:00  5ff091b6-26af-4631-97e0-32b7c195cc89  54
-  2026-12-03T05:00:00.464826+00:00  ddd31284-1fb4-4a28-8934-e26d226acad8  54
-  2026-12-04T05:00:00.529977+00:00  b08dc845-d5a4-4b5d-8d39-25c2d4f4f7a5  77
-  2026-12-05T05:00:00.505385+00:00  1d687661-dc4d-4b4a-ad3b-790317e477c4  77
-  2026-12-06T05:00:00.615671+00:00  beef10ce-fccb-443a-b3ed-cc44325d3687  77
-  2026-12-07T05:00:00.370670+00:00  e605491a-7630-4076-80a3-4f0abcdf5d93  77
+  2026-11-27T01:03:00.433433+00:00  12b1dd8d-53ea-46d4-ae52-b7b8d091d820  33   by hand  no
+  2026-11-28T05:00:00.314235+00:00  022ca42f-814d-499c-8009-cb8c9a6070fa  54   timer    no
+  2026-11-29T05:00:00.573505+00:00  249d1e4d-e079-4667-8854-a6bd1848c06e  54   timer    no
+  2026-11-30T05:00:00.496125+00:00  9f0e3fbc-61fa-4c73-bd56-bc23f7598b76  54   timer    no
+  2026-12-01T05:00:00.565463+00:00  c12cdcb9-2140-43a3-9538-a151e028478c  54   timer    no
+  2026-12-02T05:00:00.754600+00:00  5ff091b6-26af-4631-97e0-32b7c195cc89  54   timer    no
+  2026-12-03T05:00:00.464826+00:00  ddd31284-1fb4-4a28-8934-e26d226acad8  54   timer    no
+  2026-12-04T05:00:00.529977+00:00  b08dc845-d5a4-4b5d-8d39-25c2d4f4f7a5  77   timer    no
+  2026-12-05T05:00:00.505385+00:00  1d687661-dc4d-4b4a-ad3b-790317e477c4  77   timer    no
+  2026-12-06T05:00:00.615671+00:00  beef10ce-fccb-443a-b3ed-cc44325d3687  77   timer    no
+  2026-12-07T05:00:00.370670+00:00  e605491a-7630-4076-80a3-4f0abcdf5d93  77   timer    yes
+  2026-12-08T00:57:20.970857+00:00  b045e742-bc98-4765-a8c3-758f6fd24cea  77   by hand  yes
+  2026-12-09T05:00:00.602510+00:00  5bc9e457-813b-4cb3-ab0a-7bb3fbca8eac  74   timer    yes
 
-11 distinct runs, 11 distinct runIds. Every run from 2026-11-28 is stamped 05:00:00 and a
-fraction, which is the collector timer. The 2026-11-27 run is stamped 01:03:00, before
-that timer's first night, so it was a manual run. The 2026-12-07 row matches the single
-run Cosmos holds today.
+13 distinct runIds in 13 POA&Ms. Every run from 2026-11-28 except b045e742 is stamped
+05:00:00 and a fraction, which is the collector timer. The 2026-11-27 run is stamped 01:03:00,
+before that timer's first night, so it was a manual run. b045e742 is stamped 00:57:20 and
+was a hand run (2d). The 12-08 POA&M (written 06:00:02Z, the POA&M timer) is pinned to
+b045e742 because the 05:00Z collection of 2026-12-08 wrote nothing (2c). The runId in a
+POA&M is the run the report used, not proof that the timer ran that night.
+
+One more run exists in Cosmos and in no POA&M: f2e1f2bc (2a), started by hand at
+2026-12-08T18:57Z, after the 12-08 POA&M was written. In all, 14 collection runs are known:
+11 by the timer (2026-11-28 to 2026-12-07, and 2026-12-09), 3 by hand (2026-11-27,
+2026-12-08 00:57Z, 2026-12-08 18:57Z). The timer ran on 12 nights (2026-11-28 to 2026-12-09)
+and one of the 12 failed.
+
+Severity order in the newest two POA&Ms.
+Command:
+  jq -r '.items|map(.severity)|join(",")' <file> | tr ',' '\n' | uniq -c
+  poam-2026-12-08.json (pinned to the hand run b045e742):
+     12 High
+     35 Medium
+     30 Low
+  poam-2026-12-09.json (pinned to the scheduled run 5bc9e457):
+     12 High
+     32 Medium
+     30 Low
+Command: jq -r '.items|map(.severity)|unique|join(",")' <file>, for all 13 files, returns
+Medium for every file from 2026-11-27 to 2026-12-07 and High,Low,Medium for 12-08 and 12-09
+(see 06-sar-number-reproduced.txt, note 2, for why the older ones say Medium).
 
 Why the open count steps up. Counting the same json files by resource group:
 
 Command:
-  jq -r '.items[]|(.resourceId|ascii_downcase|capture("resourcegroups/(?<rg>[^/]+)")? // {rg:"(subscription scope)"})|.rg' <file> | sort | uniq -c
+  jq -r '.items[]|(.resourceId|ascii_downcase|capture("resourcegroups/(?<rg>[^/]+)")? // {rg:"(subscription scope)"})|.rg' <file> | sort | uniq -c | sort -k1,1nr -k2
 
   poam-2026-11-27:
       25 (subscription scope)
@@ -119,25 +180,117 @@ Command:
        5 rg-grc-sandbox-dev
        4 rg-fafo-legacy
        3 rg-grc-tfstate
+  poam-2026-12-07:
+      25 (subscription scope)
+      21 rg-grc-evidence-dev
+      19 rg-fafo-prod
+       5 rg-grc-sandbox-dev
+       4 rg-fafo-legacy
+       3 rg-grc-tfstate
+  poam-2026-12-08:
+      25 (subscription scope)
+      21 rg-grc-evidence-dev
+      19 rg-fafo-prod
+       5 rg-grc-sandbox-dev
+       4 rg-fafo-legacy
+       3 rg-grc-tfstate
+  poam-2026-12-09:
+      25 (subscription scope)
+      19 rg-fafo-prod
+      19 rg-grc-evidence-dev
+       5 rg-grc-sandbox-dev
+       4 rg-fafo-legacy
+       2 rg-grc-tfstate
 
   11-27 to 11-28: +21, all in rg-grc-evidence-dev (the evidence stack's own resources).
   12-03 to 12-04: +23, in rg-fafo-prod (19) and rg-fafo-legacy (4).
+  12-08 to 12-09: 77 to 74. rg-grc-evidence-dev 21 to 19 and rg-grc-tfstate 3 to 2. The
+  store query for the hand run f2e1f2bc (06 follow-up, 2026-12-09) already shows 74 open
+  findings, so the drop is in the data from 2026-12-08 18:57Z on. Not checked: which
+  assessments left the list, or why.
   The first successful write in rg-fafo-prod in the Activity Log is 2026-12-03T13:55Z, so
   the seeded estate first appears in the 12-04 05:00Z run, its first collection after
   the seed. Command: az monitor activity-log list --resource-group rg-fafo-prod
   --start-time 2026-11-27T00:00:00Z --end-time 2026-12-07T09:00:00Z --max-events 2000
   (97 events in the window), filtered to Succeeded write operations, first and last:
-  2026-12-03T13:55:37Z and 2026-12-03T22:11:38Z, 23 events. The --end-time matters: with
-  only --start-time, az applies its default 6 hour offset and the same command returns 0
-  events, because the window becomes 2026-11-27 00:00 to 06:00.
+  2026-12-03T13:55:37Z and 2026-12-03T22:11:38Z, 23 events. Re-run on 2026-12-09 with the
+  same window: the same 97 events and the same 23. The --end-time matters: with only
+  --start-time, az applies its default 6 hour offset and the same command returns 0 events,
+  because the window becomes 2026-11-27 00:00 to 06:00.
 
-== 3. Drift and gate workflow runs on the fork
+2c. The scheduled collection of 2026-12-08 failed.
+
+What the listings show. No run in Cosmos (2a) and no POA&M (2b) carries a collectedAt on
+2026-12-08 at 05:00Z. The timer did fire: the Function app's own execution record has one
+execution of collect_nightly in that slot, and it failed.
+
+Command (read-only GET against the App Service detectors API; <sub> is the subscription):
+  az rest --method get --url "https://management.azure.com/subscriptions/<sub>/resourceGroups/rg-grc-evidence-dev/providers/Microsoft.Web/sites/func-grc-collectors-pzu80v/detectors/functionExecutionErrors?startTime=2026-12-08T04:00:00Z&endTime=2026-12-08T07:00:00Z&api-version=2022-03-01"
+
+Result, excerpt of the detector's text (HTML tags removed; the host and worker stack frames
+between these lines are left out):
+  Detected function(s) having execution failure rate more than 1%.
+  Function (by failure rate) | Total Executions | Failure Rate(%)
+  collect_nightly | 1 | 100%
+  Timestamp : 12/08/2026 05:00:08
+  Exception while executing function /Functions.collect_nightly
+  "/home/site/wwwroot/function_app.py", line 100, in collect_nightly   _collect()
+  "/home/site/wwwroot/function_app.py", line 58, in _collect   resp.raise_for_status()
+  raise HTTPError(http_error_msg, response=self)
+  [Redacted]- Customers using AppInsights or OTel can view full details.
+
+The same detector over a wider window, 2026-12-07T04:00Z to 2026-12-09T08:00Z (same URL
+with those startTime and endTime values), by function, summarized from the detector's table:
+  collect_nightly: 3 executions, 2 success, 1 failed. Per time bucket: 2026-12-07T05:00Z
+    success, 2026-12-08T05:00Z failed, 2026-12-09T05:00Z success.
+  collect_now (the HTTP route used for hand runs): 2 executions, 2 success. Buckets
+    2026-12-08T00:55Z and 2026-12-08T18:55Z.
+
+What the code says. Command: sed -n 50,60p functions/collect_assessments/function_app.py
+shows line 58 is resp.raise_for_status(), called after requests.get(url, ..., timeout=60) on
+the Microsoft.Security/assessments list URL, inside the paging loop. The same two calls sit
+at lines 57 and 58 in the files at ded02ac and 95b616b (git show <commit>:<path>).
+
+What is known
+- The scheduled collection of 2026-12-08 started at 05:00Z and failed at 05:00:08Z.
+- The failure was a requests HTTPError raised by raise_for_status() at line 58, the call
+  that lists Defender for Cloud assessments. Nothing was written: no run, no document.
+- The next scheduled collection (2026-12-09 05:00Z) succeeded: run 5bc9e457, 147 documents.
+- It was the first scheduled collection after the Function apps were redeployed at
+  2026-12-08T00:56Z and 00:57Z (06 follow-up). That is an order in time. No cause is claimed.
+
+What is not known
+- The HTTP status code and the response body. The platform redacts the exception text in
+  this view and says Application Insights or OTel is needed. Command:
+  az resource list --resource-type Microsoft.Insights/components --query "[].name" -o json
+  returned []. Command: az monitor diagnostic-settings list --resource <collector function
+  app id> -o json returned []. So no log destination holds the detail, and it cannot be
+  recovered now.
+- The cause of the HTTP error.
+- Whether a retry would have saved the run. The collector has no retry. Command:
+  rg -i "retry|retries|backoff" functions/   (exit status 1, no match, so none in the code
+  or in host.json). Each page is one requests.get call with a 60 second timeout.
+
+2d. The two hand runs between 2026-12-07 and 2026-12-09.
+
+- b045e742, collectedAt 2026-12-08T00:57:20.970857+00:00, 144 documents. The first collection
+  on the redeployed collector, run by hand through collect_now to test it (06 follow-up,
+  2026-12-08). The 12-08 POA&M is pinned to it because it was the newest run when the
+  POA&M timer fired at 06:00:02Z.
+- f2e1f2bc, collectedAt 2026-12-08T18:57:23.570384+00:00, 147 documents. One run by hand
+  through collect_now, made to test that the deployed collector still worked after the
+  failed night. The reason is from the project record; the listings here show when it ran
+  and that collect_now ran (the 18:55Z bucket in 2c), not why. No POA&M is pinned to it.
+- The document count went from 144 (b045e742) to 147 (f2e1f2bc and 5bc9e457). Not checked: why.
+
+== 3. Drift, gate and guide-ci workflow runs on the fork
 
 Command:
-  gh run list -R joseruiz1571/cgeaz --limit 100 --json databaseId,event,conclusion,createdAt,headBranch,workflowName
-  (22 runs in total; link form is https://github.com/joseruiz1571/cgeaz/actions/runs/<id>)
+  gh run list -R joseruiz1571/cgeaz --limit 200 --json databaseId,event,conclusion,createdAt,headBranch,workflowName
+  (39 runs in total, below the limit; link form is https://github.com/joseruiz1571/cgeaz/actions/runs/<id>)
 
-Result, columns: created (UTC), run id, workflow, event, branch, conclusion:
+Result, sorted by created time, columns: created (UTC), run id, workflow, event, branch,
+conclusion:
 
   2026-11-29T06:39:23Z  46234456549  compliance-gate   pull_request       lab6/policy-gate-proof      skipped
   2026-11-29T06:39:23Z  46234456629  Lab 6 plan proof  pull_request       lab6/policy-gate-proof      failure
@@ -161,13 +314,90 @@ Result, columns: created (UTC), run id, workflow, event, branch, conclusion:
   2026-12-06T23:37:07Z  47717286426  compliance-gate   pull_request       identity/evidence-and-gate  success
   2026-12-06T23:40:40Z  47717629315  drift-detection   workflow_dispatch  main                        success
   2026-12-06T23:42:13Z  47717783776  compliance-gate   pull_request       docs/state-shared-keys-off  success
+  2026-12-07T12:35:17Z  47821611925  compliance-gate   pull_request       evidence/run-history        success
+  2026-12-07T12:35:21Z  47821623225  compliance-gate   pull_request       ops/tripwire-alert          success
+  2026-12-07T12:35:21Z  47821621846  compliance-gate   pull_request       iac/tier0                   success
+  2026-12-07T12:35:24Z  47821633698  compliance-gate   pull_request       docs/readme                 success
+  2026-12-07T16:58:13Z  47872958250  compliance-gate   pull_request       iac/tier0                   success
+  2026-12-07T16:58:26Z  47872998981  compliance-gate   pull_request       proof/gate-blocks-public-blob  failure
+  2026-12-07T17:01:03Z  47873538428  compliance-gate   pull_request       evidence/run-history        success
+  2026-12-07T17:01:30Z  47873633123  compliance-gate   pull_request       docs/readme                 success
+  2026-12-07T17:04:30Z  47874256109  compliance-gate   pull_request       collector/keep-every-run    success
+  2026-12-07T21:22:15Z  47922100693  drift-detection   schedule           main                        success
+  2026-12-08T01:02:09Z  47959062820  compliance-gate   pull_request       evidence/older-run-survives success
+  2026-12-08T01:58:28Z  47966987312  drift-detection   workflow_dispatch  main                        success
+  2026-12-08T02:14:11Z  47969141223  drift-detection   workflow_dispatch  main                        success
+  2026-12-08T03:50:33Z  47981944008  compliance-gate   pull_request       docs/readme                 success
+  2026-12-08T04:19:14Z  47985632600  compliance-gate   pull_request       docs/readme                 success
+  2026-12-08T04:23:16Z  47986152778  drift-detection   workflow_dispatch  main                        success
+  2026-12-08T19:59:26Z  48148508349  drift-detection   schedule           main                        success
 
 Tally from that list:
-  drift-detection: 11 runs. 5 success, 3 failure, 3 skipped.
-  compliance-gate: 10 runs. 6 success, 2 failure, 2 skipped.
+  drift-detection: 16 runs. 9 scheduled and 7 started by hand (workflow_dispatch).
+    Scheduled: 5 success, 1 failure, 3 skipped.
+    By hand: 5 success, 2 failure.
+  compliance-gate: 22 runs. 17 success, 3 failure, 2 skipped.
   Lab 6 plan proof: 1 run, failure (see 08-gate-blocks-plan.txt).
-  Scheduled drift runs: 7 (2026-11-29, 11-30, 12-02, 12-03, 12-04, 12-05, 12-06).
-  Scheduled drift runs that succeeded: 3 (2026-12-04, 12-05, 12-06).
+  guide-ci: 0 runs. See below.
+  Scheduled drift runs: 9 (2026-11-29, 11-30, 12-02, 12-03, 12-04, 12-05, 12-06, 12-07, 12-08).
+  Scheduled drift runs that succeeded: 5 (2026-12-04, 12-05, 12-06, 12-07, 12-08).
+  Hand-started drift runs (not counted as scheduled): 2026-12-03 x3, 12-06, 12-08 x3.
+  The 2026-12-07T09:21Z capture listed 22 runs; they are the first 22 rows above. The rows
+  after them (17 runs) are new.
+
+Commit per scheduled drift run. Command (run 2026-12-09T11:24Z):
+  gh run list -R joseruiz1571/cgeaz --workflow drift.yml --event schedule \
+    --json databaseId,createdAt,conclusion,headSha
+Result, columns: created (UTC), run id, conclusion, headSha (first 7 characters):
+  2026-12-08T19:59:26Z  48148508349  success  392dc46
+  2026-12-07T21:22:15Z  47922100693  success  e880a4d
+  2026-12-06T16:46:52Z  47675110337  success  d2f5db4
+  2026-12-05T16:47:21Z  47544035374  success  d2f5db4
+  2026-12-04T16:37:57Z  47378126110  success  d2f5db4
+  2026-12-03T09:47:35Z  47079548054  failure  c54002a
+  2026-12-02T05:22:14Z  46816608035  skipped  95d2718
+  2026-11-30T20:46:30Z  46509682327  skipped  95d2718
+  2026-11-29T16:41:58Z  46285468294  skipped  95d2718
+
+guide-ci. Command:
+  gh workflow list -R joseruiz1571/cgeaz --all
+Result:
+  drift-detection	active	432277886
+  compliance-gate	active	432277887
+  guide-ci	disabled_fork	432277889
+  Lab 6 plan proof	active	434379180
+guide-ci is disabled_fork and has no run in the list above. It has a nightly schedule and
+a pull request trigger (.github/workflows/guide-ci.yml), and none of those has run on the
+fork. This file has no guide-ci result to show.
+
+== 4. Scheduled runs per night, 2026-11-28 to 2026-12-09
+
+Built only from sections 1, 2 and 3 above. "none" means no such run is in the listing.
+Hand runs are not in this table. The failed night is from section 2c.
+The drift column is keyed by the date GitHub created the run. The cron is 08:00 UTC; the
+2026-12-02 run was created at 05:22Z, before that day's cron time. Which cron slot each run
+answered is not shown.
+
+  Night       Collection (05:00Z)   POA&M (06:00Z)  POA&M pinned (open)    Drift (scheduled, created that UTC day)
+  2026-11-28  022ca42f 05:00:00Z    06:00:02Z       022ca42f (54)          none
+  2026-11-29  249d1e4d 05:00:00Z    06:00:02Z       249d1e4d (54)          16:41Z skipped
+  2026-11-30  9f0e3fbc 05:00:00Z    06:00:01Z       9f0e3fbc (54)          20:46Z skipped
+  2026-12-01  c12cdcb9 05:00:00Z    06:00:02Z       c12cdcb9 (54)          none
+  2026-12-02  5ff091b6 05:00:00Z    06:00:02Z       5ff091b6 (54)          05:22Z skipped
+  2026-12-03  ddd31284 05:00:00Z    06:00:02Z       ddd31284 (54)          09:47Z failure
+  2026-12-04  b08dc845 05:00:00Z    06:00:02Z       b08dc845 (77)          16:37Z success
+  2026-12-05  1d687661 05:00:00Z    06:00:02Z       1d687661 (77)          16:47Z success
+  2026-12-06  beef10ce 05:00:00Z    06:00:02Z       beef10ce (77)          16:46Z success
+  2026-12-07  e605491a 05:00:00Z    06:00:02Z       e605491a (77)          21:22Z success
+  2026-12-08  FAILED, none written  06:00:02Z       b045e742 hand (77)     19:59Z success
+  2026-12-09  5bc9e457 05:00:00Z    06:00:03Z       5bc9e457 (74)          none at capture
+
+Reading it: the POA&M timer wrote a POA&M every night, 12 of 12. The collection timer
+produced a run on 11 of 12 nights; on 2026-12-08 it ran and failed. The 12-08 POA&M therefore
+holds the hand run b045e742, not a scheduled run. A drift run exists on 9 of the 12 nights
+(skipped 3, failure 1, success 5); none on 11-28 and 12-01, and none yet on 12-09 at
+capture. No 12-09 scheduled drift run had been created at 2026-12-09T11:06Z; the earlier
+ones were created between 05:22Z and 21:22Z (see Gaps).
 
 == Gaps and early runs (plain words)
 
@@ -184,35 +414,51 @@ Tally from that list:
   installed" after "Provider lock file not updated", because the lock file lacked the
   Linux provider hashes. PR #3 added them (commit message "add Linux provider hashes so
   GitHub runners can plan"). Run 47120478718 (manual, 12-03 13:53Z) was the first green
-  drift run. The reasons are read from the error text in each run's log. Not checked:
-  which Azure role change fixed the 403.
-- The scheduled drift job is not on time. The cron line is 08:00 UTC. The seven scheduled
-  runs were created at 16:41, 20:46, 05:22, 09:47, 16:37, 16:47 and 16:46 UTC. Not checked:
-  why GitHub started them that late or that early; only the observed times are
+  drift run. The reasons are read from the error text in each run's log (read on
+  2026-12-07; not re-read on 2026-12-09). Not checked: which Azure role change fixed the 403.
+- The scheduled drift job is not on time. The cron line is 08:00 UTC. The nine scheduled
+  runs were created at 16:41, 20:46, 05:22, 09:47, 16:37, 16:47, 16:46, 21:22 and 19:59
+  UTC. Not checked: why GitHub created them at those times; only the observed times are
   recorded here.
-- There is no scheduled drift run on 2026-11-28 or 2026-12-01, and none yet for 2026-12-07
-  at the time of capture (09:21Z; the last three scheduled runs started around 16:40Z).
-  No run exists for those dates. The cause was not checked.
-- The first accumulated green history is short: three scheduled green runs (12-04 to 12-06)
-  plus manual green runs on 12-03 and 12-06. The nightly drift job will add one a day.
-- The report history is the longer record: 11 daily collection runs and 11 daily POA&Ms
-  with no missing day since 2026-11-28 (2026-11-27 was a hand run).
+- No scheduled run was created on 2026-11-28 or 2026-12-01 (UTC). The cause was not
+  checked. For 2026-12-09 there was none at capture.
+- A green drift run means all four stages planned clean: drift.yml exits 2 on drift and 1
+  when the check itself breaks, and either turns the run red. Five scheduled runs are
+  green (12-04 to 12-08), on 12-04 to 12-06 on d2f5db4, on 12-07 on e880a4d and on 12-08 on
+  392dc46, the first scheduled run on that commit (commits from the headSha listing in
+  section 3).
+- The 2026-12-08 collection failed and left no run (2c). The cause is not known and no log
+  holds it.
+- The report history is the longer record: 14 collection runs and 13 daily POA&Ms with no
+  missing day since 2026-11-27. Of the 14 runs, 3 were started by hand.
 
 == What this proves
 
-- The evidence pipeline has run on its timers every day from 2026-11-28 through 2026-12-07:
-  one collection, one POA&M pair, and on Mondays a SAR, each with its own runId.
+- The evidence pipeline has run on its timers every night from 2026-11-28 through
+  2026-12-09: a POA&M every night (12 of 12), a collection run on 11 of the 12 nights, and
+  on Mondays a SAR, each run with its own runId. The 12th night's collection failed and
+  that is shown, not hidden.
 - Report blobs are written once and listed with creation times (they sit in a WORM container,
   see 01-worm-delete-denied.txt).
 - The drift and gate workflows exist, ran on the fork, and failed and were fixed in the open.
+- Since 2026-12-07, Cosmos keeps each collection run beside earlier ones: four runs, with
+  the two hand runs and two scheduled runs told apart by stamp, by execution record and by
+  the notes in this file.
 
 == What it does not prove
 
-- At capture Cosmos did not keep run history. Only the latest run could be re-queried.
-  Since the collector fix deployed on 2026-12-08, each run is kept beside earlier ones
-  (follow-up in 06-sar-number-reproduced.txt). Runs collected before 2026-12-07 are gone;
-  their numbers can be read from the report files but not re-derived from Cosmos.
-- Three green scheduled drift runs is a short record. It is not a month.
+- Cosmos does not hold runs before 2026-12-07. Their numbers can be read from the report
+  files but not re-derived from Cosmos.
+- Five green scheduled drift runs is a short record. It is not a month.
 - No scheduled drift run has detected drift. Detection in both directions is covered
   where it was tested, not by this file.
 - The listing does not say who created the 2026-11-27 files; the manual reading is from times.
+- The collector is not shown to be reliable. One scheduled night of 12 failed, the cause is
+  unknown, and the collector has no retry. The run history shows it succeeded on the other
+  11 nights and on the two hand runs.
+- This file does not show who called collect_now for the two hand runs, and does not show
+  why beyond the project record.
+- No SAR has been generated from the new collector code. The first one that could be is
+  due Monday 2026-12-14. Two POA&Ms come from the new collector code: 12-08, pinned to
+  the hand run b045e742, and 12-09, pinned to the scheduled run 5bc9e457.
+- The guide-ci workflow has never run on the fork.

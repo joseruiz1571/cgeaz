@@ -1,7 +1,7 @@
 # Four policies, one initiative, assigned once at mg-grc-sandbox.
 # Every subscription that ever joins the sandbox group inherits all of it. (CSF: GV.PO, PR.DS, PR.PS)
 
-# --- 1. Require the `env` tag on resource groups (inventory hygiene; POA&M owner resolution) ---
+# --- 1. Require the `env` tag on resource groups (inventory hygiene) ---
 
 resource "azurerm_policy_definition" "require_env_tag" {
   name                = "cge-require-env-tag-rg"

@@ -57,8 +57,8 @@ az group create --name rg-grc-sandbox-dev --location eastus \
 Replace `you@example.com` with your real email. **Success signal:** the returned JSON
 shows `"provisioningState": "Succeeded"` and all three tags under `tags`.
 
-The `owner` tag isn't decoration — Domain 5's POA&M generator resolves finding owners
-from it. Boring, predictable names are a control: they make anomalies visible.
+The `owner` tag records who owns the group; the POA&M Owner column does not read it yet
+(docs/CONTROLS.md, Stage 04 table). Boring, predictable names are a control: they make anomalies visible.
 
 ### 3. The scoped role assignment
 
