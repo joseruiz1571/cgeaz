@@ -17,6 +17,7 @@ resource names are real.
 | [07-dry-run-remediation-approval.txt](07-dry-run-remediation-approval.txt) | "enforcement in dry-run with a human at the approval gate" | INSPECTION | 2026-12-07 |
 | [08-gate-blocks-plan.txt](08-gate-blocks-plan.txt) | "the gate demonstrably blocks a non-compliant plan (a closed test PR counts)" | INSPECTION (PR #1 and the CI record), TEST (local run), TEST (PR #12, the armed gate in CI) | 2026-12-07 |
 | [09-tripwire-drill.txt](09-tripwire-drill.txt) | "drift detection in both directions": who is touching reality | TEST | 2026-12-08, follow-up 2026-12-09 |
+| [10-policy-results-before-fixes.md](10-policy-results-before-fixes.md) | None. Added after grading: what Azure Policy reported for the seed estate before any fix | INSPECTION | 2026-12-03, added 2026-12-11 |
 | [queries/reproduce-sar.ts](queries/reproduce-sar.ts) | The stored query behind file 06; run it with bun and `az login` | TEST | 2026-12-07 |
 
 Drift detection "in both directions" (does reality match code; who is touching reality)
@@ -24,6 +25,10 @@ has run history in file 05. The "who is touching reality" side is file 09: one d
 
 ## What the set does not show
 
+- The estate was destroyed on 2026-12-10. Every file here is a record of a past state, and
+  none of the commands in them can be run again against it.
+- File 10 lists failed checks only. A setting with no row in it either passed or was never
+  looked at, and the file cannot say which.
 - Cosmos keeps each collection run from 2026-12-07 on: four runs at 2026-12-09, two by the
   timer and two by hand (files 05 and 06). Runs before that were overwritten, so the two
   November SAR numbers cannot be re-derived from the store. Nothing in Cosmos stops a data

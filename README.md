@@ -1,7 +1,12 @@
 # CGE-AZ: Automated GRC Engineering Pipeline for Azure
 
-[![compliance-gate](https://github.com/joseruiz1571/cgeaz/actions/workflows/gate.yml/badge.svg)](https://github.com/joseruiz1571/cgeaz/actions/workflows/gate.yml)
-[![drift-detection](https://github.com/joseruiz1571/cgeaz/actions/workflows/drift.yml/badge.svg?event=schedule)](https://github.com/joseruiz1571/cgeaz/actions/workflows/drift.yml)
+> **Status: finished and torn down.** This capstone passed on 2026-12-09, graded at commit
+> `65303ff`. The Azure estate it describes was destroyed on 2026-12-10, so nothing here is
+> running: no timers, no nightly collection, no drift check. The fork was then disarmed (the
+> `AZURE_CLIENT_ID` repository variable was removed), so `compliance-gate` and
+> `drift-detection` skip. A skipped gate still shows as a passing check on a pull request,
+> and it examined nothing. Everything below describes the pipeline as it ran before the
+> teardown. The record of that is in [evidence/](evidence/README.md).
 
 Capstone repository for **CGE-AZ: Certified GRC Engineer, Azure Specialty** (GRC
 Engineering Club Training Academy). It implements an automated governance, risk and
@@ -9,9 +14,6 @@ compliance (GRC) engineering pipeline in Microsoft Azure: compliance checks run 
 before a change can merge, and the deployed infrastructure is checked every night for
 drift from the code. It is a fork of
 [GRCEngClub/cgeaz](https://github.com/GRCEngClub/cgeaz), the course starter.
-
-The gate badge shows the most recent pull request run on any branch. The drift badge
-shows the most recent scheduled run.
 
 **Contents:**
 [Overview](#overview) ·
@@ -114,7 +116,8 @@ against `git log upstream/main..HEAD`:
   blocks Owner and Contributor grants by role definition ID as well as by name.
   [policy/broad_roles_test.rego](policy/broad_roles_test.rego) holds six tests
   (`conftest verify -p policy`: 6 passed, run 2026-12-07).
-- **An evidence folder,** [evidence/](evidence/README.md), nine files and one stored query.
+- **An evidence folder,** [evidence/](evidence/README.md), ten files and one stored query.
+  Nine were graded. The tenth was added on 2026-12-11.
 - **A Tier 0 run:** tflint and checkov on all stages, four code fixes and every skip
   explained, in [docs/TIER0-TOOLS.md](docs/TIER0-TOOLS.md) with [.tflint.hcl](.tflint.hcl).
   The same page records a re-run on 2026-12-09 that adds gitleaks (no leaks found) and
@@ -287,6 +290,12 @@ File 05 was captured again on 2026-12-09 and replaces the 2026-12-07 capture. Fi
 and 09 keep their first capture and add a dated follow-up of 2026-12-09: file 06 for the
 newest runs and POA&Ms, file 09 for the time Azure shows the drill alert resolved.
 
+File 10 was added on 2026-12-11, after grading:
+[evidence/10-policy-results-before-fixes.md](evidence/10-policy-results-before-fixes.md)
+is what Azure Policy reported for the seed estate on 2026-12-03, before any fix. It has 31
+failed checks and none of them is about the open SSH and RDP rule on `nsg-fafo-open`,
+which is the gap the fork's own control was written for.
+
 ## The tripwire
 
 Detector 1 is `drift-detection`: does reality still match the code. Detector 2 is the
@@ -399,6 +408,15 @@ Defender plans for StorageAccounts and KeyVaults default to Standard, so destroy
 well (its comment in `main.tf` says destroy returns them to Free; not run here); and
 `./seed-estate.sh --teardown` removes the seed estate. What went wrong when the labs were
 first run end to end is in [docs/VALIDATION-LOG.md](docs/VALIDATION-LOG.md).
+
+Teardown as done, 2026-12-10: the `reports` container was copied to a private archive
+first. `terraform destroy` ran for stages 06, 04, 03, 02 and 01, with the seven
+`prevent_destroy` lines set to `false` in the working copy only and never committed.
+Stage 01 stopped on `rg-grc-sandbox-dev`, which still held a storage account made by a lab
+script outside Terraform, so that group, the two seed groups, `NetworkWatcherRG` and the
+state group were deleted with `az`. The subscription's activity-log diagnostic setting
+was removed. Read back afterwards: 0 resource groups, 0 resources, and the Defender plans
+for Storage and Key Vault off.
 
 Some course text was not rewritten and no longer matches this fork. The opening of
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) still says it is the starter's. Lab 6 still
