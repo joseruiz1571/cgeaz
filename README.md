@@ -1,19 +1,15 @@
 # CGE-AZ: Automated GRC Engineering Pipeline for Azure
 
-> **Status: finished and torn down.** This capstone passed on 2026-12-09, graded at commit
-> `65303ff`. The Azure estate it describes was destroyed on 2026-12-10, so nothing here is
-> running: no timers, no nightly collection, no drift check. The fork was then disarmed (the
-> `AZURE_CLIENT_ID` repository variable was removed), so `compliance-gate` and
-> `drift-detection` skip. A skipped gate still shows as a passing check on a pull request,
-> and it examined nothing. Everything below describes the pipeline as it ran before the
-> teardown. The record of that is in [evidence/](evidence/README.md).
+My capstone for **CGE-AZ: Certified GRC Engineer, Azure Specialty** from the GRC Engineering Club Training Academy, a fork of the [course starter](https://github.com/GRCEngClub/cgeaz). It tests Terraform changes against policy before they merge, checks every night that Azure still matches the code, and turns Microsoft Defender for Cloud findings into a daily POA&M in immutable storage.
 
-Capstone repository for **CGE-AZ: Certified GRC Engineer, Azure Specialty** (GRC
-Engineering Club Training Academy). It implements an automated governance, risk and
-compliance (GRC) engineering pipeline in Microsoft Azure: compliance checks run in CI
-before a change can merge, and the deployed infrastructure is checked every night for
-drift from the code. It is a fork of
-[GRCEngClub/cgeaz](https://github.com/GRCEngClub/cgeaz), the course starter.
+**Evidence to open first**
+
+- The gate [refused a public storage account](evidence/08-gate-blocks-plan.txt) in a pull request written to fail.
+- Azure [refused to delete a stored report](evidence/01-worm-delete-denied.txt).
+- I added my own control for SSH and RDP open to the internet, and [tested it](evidence/03-mgmt-ports-noncompliant.txt).
+- One scheduled collection failed, and [the run history says so](evidence/05-run-history.txt).
+
+> **Status:** passed on 2026-12-09, graded at commit `65303ff`, and torn down on 2026-12-10. Nothing here is running, and the Azure workflows now skip. A skipped gate still shows as a passing check on a pull request, and it examined nothing. Everything below describes the pipeline as it ran. The record is in [evidence/](evidence/README.md).
 
 **Contents:**
 [Overview](#overview) ·
