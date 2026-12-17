@@ -197,8 +197,7 @@ are in [docs/TIER0-TOOLS.md](docs/TIER0-TOOLS.md).
 | `guide-ci` | cron 07:00 daily, and on pull requests that touch `labs/`, `docs/` or this file | `.github/workflows/guide-ci.yml` |
 
 Both Azure-connected workflows skip until the repository variable `AZURE_CLIENT_ID` is
-set, and the gate also skips branches from other forks. `guide-ci` shows as disabled on
-this fork (GitHub's workflow list, read 2026-12-09) and has never run on it.
+set, and the gate also skips branches from other forks. `guide-ci` needs no Azure access and still runs daily.
 
 What the record shows ([evidence/05-run-history.txt](evidence/05-run-history.txt),
 captured 2026-12-09T11:06Z): from 2026-11-28 to 2026-12-09 the POA&M timer wrote a
@@ -317,8 +316,8 @@ Each limit is stated in the file named after it.
   [evidence/README.md](evidence/README.md), file 06 and its follow-up.
 - **Findings collected before 2026-12-08 have severity Unknown.** Later runs carry High,
   Medium or Low. Every item in the POA&Ms up to 2026-12-07 says Medium. The POA&M of
-  2026-12-09 is the first pinned to a scheduled run on the new collector code. No SAR has
-  been generated from that code yet; the next weekly SAR is due Monday 2026-12-14.
+  2026-12-09 is the first pinned to a scheduled run on the new collector code. The weekly SAR
+  timer did not run on that code before the teardown on 2026-12-10.
   [evidence/README.md](evidence/README.md), file 06 and its follow-ups.
 - **The framework crosswalk is not built.** The `mappings` Cosmos container is defined
   (`stages/03-evidence-store/main.tf`, lines 96 to 107) and holds no documents (the
@@ -392,8 +391,8 @@ docs/       setup, architecture, controls, CI connection, Tier 0 tools, rubric, 
 ```
 
 Cost guardrails, including the $10 monthly budget alert from Lab 1, are in section 6 of
-[docs/SETUP.md](docs/SETUP.md); the tripwire's cost is in CONTROLS.md. Keep the timers
-running until the submission is scored, then tear down. The course's own steps are in the
+[docs/SETUP.md](docs/SETUP.md); the tripwire's cost is in CONTROLS.md. The timers ran
+until the submission was scored. The course's own steps are in the
 Teardown section of [labs/06-loop/README.md](labs/06-loop/README.md): `terraform destroy`
 per stage in the order 06, 04, 03, 01, set the Defender Storage plan back to Free, and
 delete the OIDC app registration if the fork was armed. In this fork the seven evidence
